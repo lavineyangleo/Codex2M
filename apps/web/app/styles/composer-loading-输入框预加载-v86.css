@@ -1,0 +1,5 @@
+.composer-loading-v86 { display:flex; align-items:center; gap:8px; padding:5px 2px 10px; color:var(--muted, #74808b); font-size:12px; pointer-events:none; }
+.composer-loading-ring-v86 { width:12px; height:12px; flex:none; border:1.5px solid currentColor; border-right-color:transparent; border-radius:50%; animation:composer-loading-spin-v86 1s linear infinite, composer-loading-breathe-v86 2.4s ease-in-out infinite; }
+@keyframes composer-loading-spin-v86 { to { transform:rotate(360deg); } }
+@keyframes composer-loading-breathe-v86 { 50% { box-shadow:0 0 0 4px rgba(128,128,128,.12); } }
+@media(prefers-reduced-motion:reduce) { .composer-loading-ring-v86 { animation:none; } }

@@ -1,0 +1,16 @@
+.workbench-settings-v59 .settings-options-v59 { margin-top: 18px; }
+.workbench-settings-v59 .workbench-setting-row {
+  width: 100%; padding: 10px 12px; border: 0; border-radius: 14px;
+  background: transparent; color: inherit; text-align: left; cursor: pointer;
+  font-family: inherit; min-height: 52px; box-sizing: border-box;
+}
+.workbench-settings-v59 .workbench-setting-row:hover { background: var(--g-hover, #8292a016); }
+.workbench-settings-v59 .workbench-setting-row:focus-visible { outline: 2px solid #78868f; outline-offset: 1px; }
+.workbench-settings-v59 .workbench-setting-row:disabled { opacity: .6; cursor: wait; }
+.workbench-settings-v59 .settings-more-v59 { margin-top: 12px; border-top: 1px solid #8c99a326; padding-top: 8px; }
+.workbench-settings-v59 summary { list-style: none; }
+.workbench-settings-v59 summary::-webkit-details-marker { display: none; }
+.workbench-settings-v59 .settings-update-status-v59,
+.workbench-settings-v59 .settings-update-download-v59 p { padding: 0 12px; margin: 6px 0; }
+.workbench-settings-v59 .settings-update-download-v59 { border-radius: 16px; background: #8292a010; padding: 4px 0 8px; }
+.workbench-settings-v59 .settings-version-v59 { margin: 20px 12px 0; }

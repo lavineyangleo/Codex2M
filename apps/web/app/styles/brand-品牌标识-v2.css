@@ -1,0 +1,7 @@
+.codex2m-brand-logo { display: inline-block; object-fit: contain; flex-shrink: 0; vertical-align: middle; }
+.title-block h1 { gap: 8px; }
+.workspace-sidebar-brand .codex2m-brand-logo { width: 36px; height: 36px; }
+.auth-copy > .codex2m-brand-logo { display: block; margin-bottom: 12px; }
+.workspace-welcome-mark:has(.codex2m-brand-logo) { width: 72px; height: 72px; background: transparent; border: 0; box-shadow: none; }
+.mobile-connect-mark.codex2m-mobile-mark { background: transparent; padding: 0; }
+.mobile-connect-mark.codex2m-mobile-mark .codex2m-brand-logo { width: 56px; height: 56px; }

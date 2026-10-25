@@ -1,0 +1,14 @@
+.execution-progress-v50 { max-width:760px; margin:0 auto 10px; color:var(--g-muted); font-size:12px; }
+.execution-progress-v50>summary { display:flex; align-items:center; gap:8px; min-height:36px; padding:0 10px; cursor:pointer; list-style:none; border-radius:12px; }
+.execution-progress-v50 summary::-webkit-details-marker { display:none; }.execution-progress-v50>summary:hover { background:var(--g-hover); }
+.execution-progress-v50>summary small { font-size:11px; }.execution-caret { margin-left:auto; }.execution-progress-v50[open] .execution-caret { transform:rotate(180deg); }
+.execution-state-dot { width:6px; height:6px; border-radius:50%; background:#93a0ac; }.execution-state-dot[data-running=true] { background:#188653; }
+.execution-list { max-height:min(270px,31dvh); overflow:auto; scrollbar-width:thin; overscroll-behavior:contain; padding:3px 8px; }
+.execution-item { border-bottom:1px solid color-mix(in srgb,var(--g-line) 55%,transparent); padding:5px 0; }
+.execution-item summary { display:flex; align-items:center; gap:8px; min-height:36px; cursor:pointer; list-style:none; }
+.execution-item-state { flex:0 0 40px; font-size:10px; }.execution-item-state[data-status=running] { color:#168452; }.execution-item-state[data-status=failed] { color:#cb4e44; }
+.execution-item-title { min-width:0; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }.execution-item-title em { font-style:normal; }
+.execution-item pre { margin:6px 0; padding:12px; border-radius:10px; background:var(--g-bubble); font-size:11px; white-space:pre-wrap; overflow-wrap:anywhere; color:var(--g-ink); max-height:180px; overflow:auto; }
+.execution-file { display:flex; gap:12px; justify-content:space-between; padding:6px 4px; }.execution-file>span:first-child { overflow-wrap:anywhere; }.execution-file>span:last-child { white-space:nowrap; }.execution-file b { color:#168452; font-weight:500; }.execution-file i { color:#d45145; font-style:normal; }
+.execution-note { padding:5px 10px 0; margin:0; color:var(--g-muted); font-size:10px; line-height:1.6; }
+@media(max-width:600px) { .execution-progress-v50>summary,.execution-item summary { min-height:44px; }.execution-list { max-height:min(220px,28dvh); } }

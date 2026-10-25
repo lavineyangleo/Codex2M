@@ -1,0 +1,18 @@
+.thread-activity {
+  --activity-muted: #59675f; --activity-accent: #3e6a55;
+  display: flex; align-items: center; gap: 10px; min-width: 0; min-height: 32px;
+  padding-block: 6px; color: var(--activity-muted); font-size: 13px; line-height: 1.5;
+}
+.thread-activity-dots { display: inline-flex; align-items: center; gap: 3px; flex: 0 0 22px; height: 18px; color: var(--activity-accent); }
+.thread-activity-dots i { display: block; width: 4px; height: 4px; border-radius: 50%; background: currentColor; opacity: .55; }
+.thread-activity.is-animated .thread-activity-dots i { animation: activity-pulse 1.4s ease-in-out infinite; }
+.thread-activity.is-animated .thread-activity-dots i:nth-child(2) { animation-delay: .16s; }
+.thread-activity.is-animated .thread-activity-dots i:nth-child(3) { animation-delay: .32s; }
+.thread-activity-content { display: flex; flex: 1; align-items: baseline; gap: 8px; flex-wrap: wrap; min-width: 0; }
+.thread-activity-label { flex-shrink: 0; max-width: 100%; }
+.thread-activity-detail { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; max-width: 100%; font-size: 12px; }
+.thread-activity-time { flex-shrink: 0; font-size: 12px; font-variant-numeric: tabular-nums; }
+.thread-activity.is-disconnected { --activity-accent: #8a6225; color: #8a6225; }
+@keyframes activity-pulse { 0%, 70%, 100% { opacity: .4; transform: translateY(0); } 35% { opacity: 1; transform: translateY(-3px); } }
+@media (prefers-reduced-motion: reduce) { .thread-activity.is-animated .thread-activity-dots i { animation: none; opacity: 1; } }
+@media (max-width: 480px) { .thread-activity { gap: 8px; } .thread-activity-content { column-gap: 6px; row-gap: 0; } }

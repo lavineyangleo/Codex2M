@@ -1,0 +1,52 @@
+/* Popovers are portaled to body, outside clipped or scrollable composer controls. */
+.workspace-composer-mode-menu {
+  color-scheme: light;
+  overscroll-behavior: contain;
+  scrollbar-width: thin;
+  text-align: left;
+  -webkit-overflow-scrolling: touch;
+}
+.workspace-composer-mode-menu :is(button, input):focus-visible { outline: 2px solid #2c6656; outline-offset: -2px; }
+.workspace-composer-mode-item { min-height: 48px; }
+.workspace-composer-mode-item-description { white-space: normal; overflow-wrap: anywhere; }
+
+@media (max-width: 960px) {
+  .workspace-floating-bar { flex: 0 0 auto; padding: 10px 14px 0; }
+  .workspace-empty-state { padding: 24px 16px max(24px, env(safe-area-inset-bottom)); }
+  .workspace-empty-state-inner { min-width: 0; }
+  .workspace-welcome-description { margin-top: 10px; }
+  .workspace-home-composer { min-height: 144px; padding: 14px; gap: 12px 8px; margin-top: 24px; }
+  .workspace-home-composer .workspace-composer-input, .workspace-composer-input { font-size: 16px; }
+  .workspace-home-composer .workspace-composer-controls, .workspace-composer-controls {
+    padding-left: 0; overflow: visible; flex-wrap: wrap; gap: 6px; min-width: 0;
+  }
+  .workspace-home-composer .workspace-composer-mode-trigger, .workspace-composer-mode-trigger, .model-picker-trigger {
+    min-height: 44px; max-width: 100%; padding-inline: 10px; font-size: 12px;
+  }
+  .workspace-home-composer .workspace-composer-send, .workspace-composer-send, .workspace-composer-leading {
+    width: 44px; height: 44px; min-width: 44px;
+  }
+  .workspace-sidebar-collapse { width: 44px; height: 44px; }
+  .workspace-thread-composer .workspace-composer-shell {
+    grid-template-columns: auto minmax(0, 1fr) auto;
+    grid-template-areas: "leading input input" "controls controls send";
+    align-items: center; gap: 8px;
+  }
+  .workspace-thread-composer .workspace-composer-input { max-height: min(160px, 25dvh); }
+  .workspace-home-meta { margin-top: 12px; padding-inline: 4px; }
+}
+
+@media (max-width: 360px) {
+  .workspace-empty-state { padding-inline: 12px; }
+  .workspace-home-composer { padding: 12px; }
+  .workspace-empty-state-inner h2 { font-size: 25px; }
+  .workspace-welcome-description { font-size: 13px; }
+}
+
+@media (max-width: 960px) and (max-height: 560px) {
+  .workspace-empty-state { place-items: start center; padding-block: 16px; }
+  .workspace-welcome-mark, .workspace-welcome-description { display: none; }
+  .workspace-empty-state-inner h2 { font-size: 23px; }
+  .workspace-home-composer { margin-top: 14px; min-height: 128px; }
+  .workspace-thread-topbar-inner { padding-bottom: 2px; }
+}

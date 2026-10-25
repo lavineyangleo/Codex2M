@@ -1,0 +1,18 @@
+Codex2M Web SOCKS Android client
+
+This application bundles unmodified AndroidX WebKit, Core, Lifecycle, Collection
+and Annotation libraries from the Android Open Source Project (Google and
+contributors), and Kotlin runtime from JetBrains and contributors.
+
+AndroidX: https://android.googlesource.com/platform/frameworks/support/
+Kotlin: https://github.com/JetBrains/kotlin
+These components are licensed under Apache License, Version 2.0.
+See Apache-2.0.txt in this directory for the license terms.
+
+The existing user-provided codex2m logo is reused without redesign.
+The application does not bundle EasyTier or the SOCKS5 verification server.
+
+QR scanning uses ZXing Android Embedded 4.3.0 (JourneyApps and contributors)
+and ZXing Core 3.4.1 (ZXing authors), licensed under Apache License 2.0.
+https://github.com/journeyapps/zxing-android-embedded
+https://github.com/zxing/zxing
