@@ -178,5 +178,7 @@ PY
 }
 
 stop_manual_weixin_runtime() {
-  pkill -f '/home/ubuntu/dev/CodexBridge/src/cli.ts weixin serve' 2>/dev/null || true
+  local literal_dir
+  literal_dir=$(printf '%s' "$ROOT_DIR" | sed 's/[][\.^$*+?(){}|]/\\&/g')
+  pkill -f "$literal_dir/src/cli[.]ts weixin serve" 2>/dev/null || true
 }

@@ -1,4 +1,4 @@
-﻿param([ValidateRange(1,65535)][int]$Port = 3000, [string]$RelayUri, [switch]$PrepareOnly, [switch]$KeepProbe)
+﻿param([ValidateRange(1,65535)][int]$Port = 5659, [string]$RelayUri, [switch]$PrepareOnly, [switch]$KeepProbe)
 $ErrorActionPreference = 'Stop'
 Import-Module (Join-Path $PSScriptRoot 'modules/mobile-runtime-手机运行-v1.psm1') -Force
 Import-Module (Join-Path $PSScriptRoot 'modules/easytier-runtime-组网运行-v1.psm1') -Force

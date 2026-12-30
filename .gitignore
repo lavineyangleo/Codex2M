@@ -34,6 +34,27 @@ apps/web/.next-v*/
 *.zip
 local.properties
 Thumbs.db
+*.pfx
+*.p12
+*.mobileprovision
+*.sqlite-shm
+*.sqlite-wal
+*.secret
+*.local.json
+config.local.json
+.venv/
+.pytest_cache/
+tmp/
+out/
+*.aab
+*.pdf
+*.docx
+*.xlsx
+*.pptx
+*.pdf.meta.json
+.knowledge-*/
+apps/web/lib/data/journals-*.json
+apps/web/public/download/
 # Historical private network/deployment tooling, outside the SOCKS5 product.
 apps/mobile-easytier/
 scripts/service/easytier/

@@ -3,6 +3,7 @@ import path from 'node:path';
 import { resolveCodexHome } from '../../../../src/providers/codex/auth_state';
 import { readDesktopState } from './desktop-桌面状态-v1';
 import { readDesktopMessages } from './history-桌面对话-v1';
+import { readNativeThreadContext } from './desktop-context-桌面上下文-v49';
 import { prepareMessageArtifacts, type ThreadArtifact } from './artifacts-本地附件-v1';
 import { buildPermissionsSettingsUpdate, resolvePermissionsState } from '../../../../src/core/permissions_mode';
 import type { ApprovalsReviewer, PermissionsMode } from '../../../../src/types/core';
@@ -264,6 +265,7 @@ export type WebCodexThreadModelOptions = {
 };
 
 export type WebCodexThreadMessage = {
+  turnId?: string;
   activity?: import('../thread-activity-处理状态-v1').ThreadActivity | null;
   artifacts?: ThreadArtifact[];
   id: string;
@@ -282,14 +284,16 @@ type CodexSessionInventory = {
   fileMap: Map<string, string>;
 };
 
+const dateTimeFormatter = new Intl.DateTimeFormat('zh-CN', {
+  dateStyle: 'medium',
+  timeStyle: 'short',
+});
+
 function formatDateTime(timestamp: number | null | undefined): string {
   if (typeof timestamp !== 'number' || Number.isNaN(timestamp)) {
     return '未记录';
   }
-  return new Intl.DateTimeFormat('zh-CN', {
-    dateStyle: 'medium',
-    timeStyle: 'short',
-  }).format(new Date(timestamp));
+  return dateTimeFormatter.format(timestamp);
 }
 
 function formatMaybeText(value: string | null | undefined, fallback = '未设置') {
@@ -551,7 +555,7 @@ function summarizeSession(
   const codexSessionMeta = codexSessionMetaMap.get(session.codexThreadId);
   const isCodexBacked = provider?.providerKind === 'openai-native';
   const resolvedUpdatedAt = isCodexBacked
-    ? Math.max(session.updatedAt, parseMaybeDate(codexSession?.updated_at))
+    ? nativeSessionUpdatedAt(session, codexSession)
     : session.updatedAt;
 
   return {
@@ -611,26 +615,34 @@ function parseMaybeDate(value: string | null | undefined): number {
   return Number.isNaN(timestamp) ? 0 : timestamp;
 }
 
+function nativeSessionUpdatedAt(session: StoredBridgeSession, index: StoredCodexSessionIndexEntry | undefined) {
+  return Math.max(session.updatedAt, parseMaybeDate(index?.updated_at));
+}
+
+function getLatestCodexSessionIndex() {
+  const latest = new Map<string, StoredCodexSessionIndexEntry>();
+  for (const entry of getStoredCodexSessionIndex()) {
+    const previous = latest.get(entry.id);
+    if (!previous || parseMaybeDate(entry.updated_at) >= parseMaybeDate(previous.updated_at)) {
+      latest.set(entry.id, entry);
+    }
+  }
+  return latest;
+}
+
 export async function listWebSessions(): Promise<WebSessionSummary[]> {
   const sessions = getStoredSessions();
   const providers = getStoredProviderProfiles();
   const threadMetadata = getStoredThreadMetadata();
   const bindings = getStoredPlatformBindings();
   const automations = getStoredAutomationJobs();
-  const codexSessionIndex = getStoredCodexSessionIndex();
+  const codexSessionIndexMap = getLatestCodexSessionIndex();
   const codexSessionMetaMap = getStoredCodexSessionMetaMap();
 
   const providerMap = new Map(providers.map((provider) => [provider.id, provider]));
   const metadataMap = new Map(
     threadMetadata.map((metadata) => [`${metadata.providerProfileId}:${metadata.threadId}`, metadata]),
   );
-  const codexSessionIndexMap = new Map<string, StoredCodexSessionIndexEntry>();
-  for (const entry of codexSessionIndex) {
-    const previous = codexSessionIndexMap.get(entry.id);
-    if (!previous || parseMaybeDate(entry.updated_at) >= parseMaybeDate(previous.updated_at)) {
-      codexSessionIndexMap.set(entry.id, entry);
-    }
-  }
   const bindingCountMap = new Map<string, number>();
   const automationCountMap = new Map<string, number>();
 
@@ -668,7 +680,7 @@ export async function getWebSessionDetail(sessionId: string): Promise<WebSession
   const bindings = getStoredPlatformBindings();
   const automations = getStoredAutomationJobs();
   const records = getStoredAssistantRecords();
-  const codexSessionIndex = getStoredCodexSessionIndex();
+  const codexSessionIndexMap = getLatestCodexSessionIndex();
   const codexSessionMetaMap = getStoredCodexSessionMetaMap();
 
   const session = sessions.find((entry) => entry.id === sessionId);
@@ -680,13 +692,6 @@ export async function getWebSessionDetail(sessionId: string): Promise<WebSession
   const metadataMap = new Map(
     threadMetadata.map((metadata) => [`${metadata.providerProfileId}:${metadata.threadId}`, metadata]),
   );
-  const codexSessionIndexMap = new Map<string, StoredCodexSessionIndexEntry>();
-  for (const entry of codexSessionIndex) {
-    const previous = codexSessionIndexMap.get(entry.id);
-    if (!previous || parseMaybeDate(entry.updated_at) >= parseMaybeDate(previous.updated_at)) {
-      codexSessionIndexMap.set(entry.id, entry);
-    }
-  }
   const bindingCountMap = new Map<string, number>();
   const automationCountMap = new Map<string, number>();
   for (const binding of bindings) {
@@ -736,8 +741,7 @@ export async function getWebSessionDetail(sessionId: string): Promise<WebSession
   };
 }
 
-export async function listWebCodexThreads(): Promise<WebCodexThreadSummary[]> {
-  const desktop = readDesktopState();
+export async function listWebCodexThreads(desktop = readDesktopState()): Promise<WebCodexThreadSummary[]> {
   if (desktop) {
     const projects = new Map(desktop.projects.map((p) => [p.id, p]));
     return desktop.threads.map((t): WebCodexThreadSummary => {
@@ -758,7 +762,7 @@ export async function listWebCodexThreads(): Promise<WebCodexThreadSummary[]> {
       };
     }).sort((a, b) => b.updatedAt - a.updatedAt);
   }
-  const codexSessionIndex = getStoredCodexSessionIndex();
+  const latestIndexMap = getLatestCodexSessionIndex();
   const codexSessionMetaMap = getStoredCodexSessionMetaMap();
   const providers = getStoredProviderProfiles();
   const threadMetadata = getStoredThreadMetadata();
@@ -776,14 +780,6 @@ export async function listWebCodexThreads(): Promise<WebCodexThreadSummary[]> {
       .filter((entry) => typeof entry.cwd === 'string' && entry.cwd.trim())
       .map((entry) => [entry.cwd.trim(), entry]),
   );
-
-  const latestIndexMap = new Map<string, StoredCodexSessionIndexEntry>();
-  for (const entry of codexSessionIndex) {
-    const previous = latestIndexMap.get(entry.id);
-    if (!previous || parseMaybeDate(entry.updated_at) >= parseMaybeDate(previous.updated_at)) {
-      latestIndexMap.set(entry.id, entry);
-    }
-  }
 
   return Array.from(latestIndexMap.values())
     .filter((entry) => !metadataMap.get(entry.id)?.deletedAt)
@@ -839,17 +835,28 @@ export async function getWebCodexThreadDetail(threadId: string): Promise<WebCode
   };
 }
 
-export async function getWebCodexThreadSettings(
-  threadId: string,
-): Promise<WebCodexThreadSettings | null> {
-  const threadDetail = await getWebCodexThreadDetail(threadId);
-  if (!threadDetail) {
-    return null;
-  }
-  const settings = getStoredSessionSettings();
-  const linkedSession = threadDetail.linkedSessions[0] ?? null;
+function primaryLinkedSession(threadId: string): StoredBridgeSession | null {
+  const sessions = getStoredSessions().filter((session) => session.codexThreadId === threadId);
+  if (!sessions.length) return null;
+
+  const providers = new Map(getStoredProviderProfiles().map((provider) => [provider.id, provider.providerKind]));
+  const linked = sessions.filter((session) => providers.get(session.providerProfileId) === 'openai-native');
+  if (linked.length < 2) return linked[0] ?? null;
+
+  const index = getLatestCodexSessionIndex().get(threadId);
+  return linked.sort((a, b) => nativeSessionUpdatedAt(b, index) - nativeSessionUpdatedAt(a, index))[0];
+}
+
+export async function getWebCodexThreadSettings(threadId: string): Promise<WebCodexThreadSettings | null> {
+  const threads = await listWebCodexThreads();
+  return readWebCodexThreadSettings(threads.find((thread) => thread.threadId === threadId) ?? null);
+}
+
+export function readWebCodexThreadSettings(thread: WebCodexThreadSummary | null): WebCodexThreadSettings | null {
+  if (!thread) return null;
+  const linkedSession = primaryLinkedSession(thread.threadId);
   const linkedSettings = linkedSession
-    ? settings.find((entry) => entry.bridgeSessionId === linkedSession.id) ?? null
+    ? getStoredSessionSettings().find((entry) => entry.bridgeSessionId === linkedSession.id) ?? null
     : null;
   const resolved = resolvePermissionsState(linkedSettings ?? buildPermissionsSettingsUpdate('default-permissions'));
   return {
@@ -987,11 +994,13 @@ export async function listWebCodexThreadMessages(
   limit = 8,
   before?: string | null,
   strict = false,
+  snapshot?: Parameters<typeof readDesktopMessages>[3],
 ): Promise<{
   items: WebCodexThreadMessage[];
   hasMore: boolean;
 }> {
-  const desktop = readDesktopMessages(threadId, getStoredCodexSessionMetaMap().get(threadId)?.cwd, strict);
+  const cwd = readNativeThreadContext(threadId)?.cwd ?? getStoredCodexSessionMetaMap().get(threadId)?.cwd;
+  const desktop = readDesktopMessages(threadId, cwd, strict, snapshot);
   if (desktop) {
     const anchor = before ? desktop.findIndex(message => message.id === before) : desktop.length;
     if (anchor < 0) throw new Error('history_cursor_missing');

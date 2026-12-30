@@ -3,6 +3,7 @@ import path from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import { resolveCodexHome } from '../../../../src/providers/codex/auth_state';
 import { getWebPaths } from './runtime';
+import { readDesktopSettings } from './desktop-settings-桌面配置-v233';
 
 export type DesktopProject = { id: string; nativeId?: string; name: string; cwd: string | null; order: number; pinned: boolean };
 type DesktopThread = {
@@ -15,15 +16,19 @@ type DesktopThread = {
 export function readDesktopState() {
   const home = resolveCodexHome();
   let state;
+  let currentSettings = false;
   try {
-    state = JSON.parse(fs.readFileSync(path.join(home, '.codex-global-state.json'), 'utf8'));
+    const settings = readDesktopSettings(home);
+    state = settings.state;
+    currentSettings = settings.sqlite;
   } catch { return null; }
   if (!state['local-projects']) return null;
   const atoms = state['electron-persisted-atom-state'] ?? {};
   const order: string[] = (atoms['unified-sidebar-project-order-v1'] ?? [])
     .filter((id: string) => id.startsWith('codex:project:')).map((id: string) => id.slice(14));
   if (!order.length) order.push(...(state['project-order'] ?? []));
-  const pins: string[] = state['pinned-project-ids'] ?? [];
+  const unifiedPins: string[] = atoms['unified-sidebar-pinned-order-v1'] ?? [];
+  const pins: string[] = unifiedPins.length ? unifiedPins.filter(id => id.startsWith('codex:project:')).map(id => id.slice(14)) : state['pinned-project-ids'] ?? [];
   let projects: DesktopProject[] = Object.values(state['local-projects']).map((p: any) => ({
     id: p.id, name: p.name, cwd: p.rootPaths?.[0] ?? null,
     order: pins.includes(p.id) ? pins.indexOf(p.id) : pins.length + (order.includes(p.id) ? order.indexOf(p.id) : order.length),
@@ -51,7 +56,7 @@ export function readDesktopState() {
     // JSON retains only sidebar preferences; it must not resurrect deleted projects.
     const nativeProjects = db.prepare('SELECT id, name, position FROM projects ORDER BY position').all() as Array<{ id: string; name: string; position: number }>;
     const roots = db.prepare('SELECT project_id, path FROM project_roots ORDER BY position').all() as Array<{ project_id: string; path: string }>;
-    projects = nativeProjects.map(p => {
+    projects = currentSettings ? projects.map(p => ({ ...p, nativeId: migration[p.id] ?? p.id })) : nativeProjects.map(p => {
       const legacyId = legacyIds.get(p.id) ?? p.id;
       return { id: legacyId, nativeId: p.id, name: p.name, cwd: roots.find(r => r.project_id === p.id)?.path ?? null,
         pinned: pins.includes(legacyId) || pins.includes(p.id),
@@ -59,8 +64,14 @@ export function readDesktopState() {
     }).sort((a, b) => a.order - b.order);
     const threads = db.prepare(`SELECT id, title, name, cwd, updated_at, updated_at_ms,
       archived, is_pinned, project_id, source, rollout_path FROM threads`).all() as DesktopThread[];
+    const normalize = (value: string) => value.replace(/^\\\\\?\\/, '').replace(/\\/g, '/').replace(/\/+$/, '').toLowerCase();
+    const workspaces = projects.map(p => {
+      const paths: string[] = state['local-projects']?.[p.id]?.rootPaths ?? (p.cwd ? [p.cwd] : []);
+      return { id: p.id, roots: paths.map(normalize), primary: p.cwd ? normalize(p.cwd) : '' };
+    });
+    const byCwd = new Map<string, string | null>();
     return {
-      projects, threadPins, threads: threads.filter((t) => !t.source.includes('subagent')),
+      projects, threadPins, pinnedItems: unifiedPins, threads: threads.filter((t) => !t.source.includes('subagent')),
       projectIdFor(t: DesktopThread): string | null {
         const move = managedMoves[t.id];
         if (move && move.previousAssignment === JSON.stringify(assignments[t.id] ?? null) && move.previousProjectless === projectless.has(t.id)) {
@@ -69,7 +80,20 @@ export function readDesktopState() {
         if (projectless.has(t.id)) return null;
         const explicit = assignments[t.id];
         if (explicit) return explicit.projectKind === 'local' ? explicit.projectId : null;
-        return t.project_id ? legacyIds.get(t.project_id) ?? t.project_id : null;
+        if (t.project_id) return legacyIds.get(t.project_id) ?? t.project_id;
+        // Desktop also groups unassigned local chats by their workspace root.
+        // Explicit projectless choices above always win; shared roots are ambiguous.
+        const cwd = normalize(t.cwd);
+        const cached = byCwd.get(cwd);
+        if (cached !== undefined) return cached;
+        const contains = (root: string) => Boolean(root) && (cwd === root || cwd.startsWith(root + '/'));
+        const matches = workspaces.flatMap(p => {
+          const lengths = p.roots.filter(contains).map(root => root.length);
+          return lengths.length ? [{ id: p.id, length: Math.max(...lengths), primary: Number(contains(p.primary)) }] : [];
+        }).sort((a, b) => b.length - a.length || b.primary - a.primary);
+        const result = matches.length && (matches[0].length !== matches[1]?.length || matches[0].primary !== matches[1]?.primary) ? matches[0].id : null;
+        byCwd.set(cwd, result);
+        return result;
       },
       threadOrder(id: string, projectId: string | null) {
         const ids: string[] = projectId ? threadOrders[projectId] ?? threadOrders[`codex:${projectId}`] ?? [] : [];

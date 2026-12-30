@@ -1,0 +1,10 @@
+import { forwardLocalWeb } from '@/lib/server/local-web-电脑网页-v262';
+export const runtime = 'nodejs';
+export const dynamic = 'force-dynamic';
+export const GET = forwardLocalWeb;
+export const HEAD = forwardLocalWeb;
+export const POST = forwardLocalWeb;
+export const PUT = forwardLocalWeb;
+export const PATCH = forwardLocalWeb;
+export const DELETE = forwardLocalWeb;
+export const OPTIONS = forwardLocalWeb;

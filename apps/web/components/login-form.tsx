@@ -1,10 +1,12 @@
 'use client';
 
 import { useRouter } from 'next/navigation';
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
+import { clearLibraryIndex } from '@/lib/knowledge-index-目录缓存-v266';
 
 type LoginFormProps = {
   disabled: boolean;
+  next?: string;
 };
 
 function resolveClientError(error: string | null) {
@@ -18,7 +20,8 @@ function resolveClientError(error: string | null) {
   return '登录失败，请稍后再试。';
 }
 
-export function LoginForm({ disabled }: LoginFormProps) {
+export function LoginForm({ disabled, next }: LoginFormProps) {
+  useEffect(clearLibraryIndex, []);
   const router = useRouter();
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -46,7 +49,7 @@ export function LoginForm({ disabled }: LoginFormProps) {
         return;
       }
 
-      router.replace('/sessions');
+      router.replace(next && (next.startsWith('/knowledge-base/read?') || /^\/k\/[a-f0-9]{20}$/.test(next)) ? next : '/sessions');
       router.refresh();
     } catch {
       setError('登录失败，请稍后再试。');

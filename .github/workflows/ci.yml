@@ -11,7 +11,7 @@ jobs:
         with:
           node-version: 24
           cache: npm
-      - run: npm ci --ignore-scripts
+      - run: npm ci --ignore-scripts --no-audit --no-fund
       - run: npm run build:release
       - run: npm test -- test/core/bridge_session_service.test.ts test/providers/codex/config.test.ts test/providers/codex/auth_state.test.ts
   web:
@@ -21,8 +21,9 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: 24
-      - run: npm ci --ignore-scripts
-      - run: npx --yes pnpm@10 --dir apps/web install --frozen-lockfile
-      - run: npm --prefix apps/web run build -- --webpack
+      - run: npm ci --ignore-scripts --no-audit --no-fund
+      - run: npx --yes pnpm@10.34.10 --dir apps/web install --frozen-lockfile --ignore-scripts --config.node-linker=hoisted
+      - run: npm --prefix apps/web run typecheck
+      - run: npm --prefix apps/web run build
         env:
           NEXT_TELEMETRY_DISABLED: '1'

@@ -10,6 +10,7 @@ import './styles/brand-品牌标识-v2.css';
 import './styles/glass-workbench-玻璃工作台-v49.css';
 import './styles/execution-progress-执行进展-v50.css';
 import './styles/sidebar-manage-手机管理-v51.css';
+import './styles/thread-fork-分支选择-v226.css';
 import './styles/project-activity-项目运行-v56.css';
 import './styles/workbench-settings-设置入口-v59.css';
 import type { ReactNode } from 'react';

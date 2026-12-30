@@ -6,8 +6,9 @@ import { readDesktopState } from '../lib/server/desktop-桌面状态-v1';
 import { updateNativeThreadTitle } from './thread-title-原生命名-v1';
 import { DEFAULT_WEB_MODEL } from '../lib/model-preferences-模型偏好-v1';
 import { readExecutionProgress } from '../lib/server/execution-progress-执行明细-v50';
+import { forkNativeThread } from './thread-fork-对话分支-v224';
 
-export type SidebarAction = { action: string; threadId?: string; projectId?: string; name?: string; cwd?: string; createDirectory?: boolean; confirmed?: boolean; requestId?: string };
+export type SidebarAction = { action: string; threadId?: string; projectId?: string; name?: string; cwd?: string; createDirectory?: boolean; confirmed?: boolean; requestId?: string; forkMode?: string };
 const required = (value: unknown, label: string, max = 240) => {
   if (typeof value !== 'string' || !value.trim() || value.length > max || /[\x00-\x1f]/.test(value)) throw new Error(`${label}无效`);
   return value.trim();
@@ -17,7 +18,7 @@ export async function applySidebarAction(input: SidebarAction, options: { repoRo
   if (input.action === 'thread-move') throw new Error('移动功能已取消，会话归属未更改');
   const runtime = createWebRuntime(options);
   try {
-    const profile = runtime.repositories.providerProfiles.getById(resolveWebNativeProfileId(runtime))!;
+    const profile = runtime.repositories.providerProfiles.getById(resolveWebNativeProfileId(runtime, input.threadId))!;
     const plugin = runtime.registry.getProvider(profile.providerKind) as unknown as { ensureClient: (providerProfile: typeof profile) => Promise<CodexAppClient> };
     const client = await plugin.ensureClient(profile);
     const request = (method: string, params: object) => client.request(method, params, { timeoutMs: 20000 });
@@ -33,6 +34,8 @@ export async function applySidebarAction(input: SidebarAction, options: { repoRo
       return (await request('thread/read', { threadId: id, includeTurns: false })).thread;
     }
     switch (input.action) {
+      case 'thread-fork':
+        return await forkNativeThread(client, input, options.stateDir);
       case 'project-create': {
         const name = required(input.name, '项目名称', 100);
         let cwd = required(input.cwd, '电脑目录', 2048).replace(/^\\\\\?\\/, '');

@@ -1,7 +1,8 @@
 import type { SVGProps } from 'react';
 
-type IconName = 'search' | 'panel' | 'edit' | 'chevron' | 'settings' | 'folder' | 'mark' | 'phone' | 'menu' | 'more' | 'close' | 'clock' | 'plugin' | 'shield' | 'moon' | 'sun' | 'copy' | 'trash' | 'link';
+type IconName = 'search' | 'panel' | 'edit' | 'chevron' | 'settings' | 'folder' | 'mark' | 'phone' | 'menu' | 'more' | 'close' | 'clock' | 'plugin' | 'shield' | 'moon' | 'sun' | 'copy' | 'trash' | 'link' | 'branch';
 const paths: Record<IconName, string> = {
+  branch: 'M6 7v10M6 14h8a4 4 0 0 0 4-4V7M8 5a2 2 0 1 1-4 0 2 2 0 0 1 4 0M8 19a2 2 0 1 1-4 0 2 2 0 0 1 4 0M20 5a2 2 0 1 1-4 0 2 2 0 0 1 4 0',
   copy: 'M9 9h12v12H9zM15 9V3H3v12h6',
   trash: 'M3 6h18M9 6V3h6v3M5 6l1 15h12l1-15M10 10v7M14 10v7',
   link: 'M10 13a5 5 0 0 0 7 0l3-3a5 5 0 0 0-7-7l-2 2M14 11a5 5 0 0 0-7 0l-3 3a5 5 0 0 0 7 7l2-2',

@@ -6,13 +6,18 @@ import android.net.Uri
 import android.webkit.WebView
 import android.widget.Toast
 import com.codexbridge.websocks.core.TunnelProfile
+import com.codexbridge.websocks.core.LocalWebTarget
 import java.net.URI
 
 /** Route navigation without broadening the authenticated workspace's proxy scope. */
 object WorkspaceLinks {
-    fun open(activity: Activity, workspace: WebView, profile: TunnelProfile, url: String, userGesture: Boolean): Boolean {
+    fun open(activity: Activity, workspace: WebView, profile: TunnelProfile, url: String, userGesture: Boolean, localPreview: ((String) -> Unit)? = null): Boolean {
         val uri = runCatching { URI(url) }.getOrNull() ?: return true
         if (profile.allows(uri)) return false
+        if (LocalWebTarget.accepts(uri)) {
+            if (userGesture) localPreview?.invoke(url)
+            return true
+        }
         if (uri.scheme.equals("codex", true) && uri.host.equals("threads", true)) {
             val id = uri.path.orEmpty().trim('/')
             if (Regex("[a-fA-F0-9]{8}(-[a-fA-F0-9]{4}){3}-[a-fA-F0-9]{12}").matches(id)) {

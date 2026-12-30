@@ -2,110 +2,104 @@
 
 # Codex2M
 
-<img src="apps/web/public/pwa/icon-192-v2.png" alt="Codex2M Logo" width="96">
+<img src="apps/web/public/pwa/icon-192-v2.png" alt="Codex2M Logo" width="88">
 
-通过网页和 Android 客户端继续电脑上的 Codex 会话，支持自动公网连接和可选 SOCKS5 通道。
+在手机浏览器或 Android 客户端查看电脑上的 Codex 项目和对话，继续工作、预览附件、查阅个人知识库。代码和工具仍在你的电脑上运行。
 
-当前源码对应 Windows Build 101、Android Build 12，产品版本为 1.0.1。
+**1.0.5** · Windows x64 Build 234 · Android Build 22（Android 8.0 起） · 网页默认端口 `5659`
 
-## 项目效果视频
+[从源码运行](#从源码运行) · [连接手机](#连接手机) · [客户端构建](#客户端构建) · [可选服务](#可选服务)
 
-手机端操作与会话展示实录，约 46 秒。点击封面查看视频。
+[![查看 Android 操作实录](docs/media/codex2m-视频封面-v1.jpg)](docs/media/codex2m-项目效果-v1.mp4)
 
-[![Codex2M 手机端效果视频](docs/media/codex2m-视频封面-v1.jpg)](docs/media/codex2m-项目效果-v1.mp4)
+[Android 操作实录 · MP4，约 46 秒](docs/media/codex2m-项目效果-v1.mp4)。视频来自早期版本，已遮挡设备名，现版布局有所变化。
 
-[查看或下载完整视频（MP4）](docs/media/codex2m-项目效果-v1.mp4)
+## 使用场景
 
-## 项目特色
-
-**保留原版 UI、本机 Skills 与插件，衔接电脑和手机的对话记录。** Codex2M 沿用电脑端的 Codex 工作环境，注重保留会话布局、主要交互，以及图片、文档、HTML 页面等内容的展示方式，在移动端尽量还原原版的视觉与操作体验。
-
-- **保留原版 UI**：沿用现有界面和交互，结合手机屏幕适配，尽量保持熟悉的会话浏览与操作方式。
-- **沿用本机 Skills**：读取电脑端 Codex 已启用的技能，保留现有技能配置；通过手机继续使用本机 Codex，无需在手机上重新安装这些技能。
-- **保留本机插件**：展示电脑端已安装插件及其启用状态，沿用本机 Codex 的插件环境；插件的执行与权限仍由电脑端处理。
-- **同步对话记录与续聊**：读取并同步展示电脑端的真实会话记录，在手机查看历史、继续原有对话并跟进回复进展，让两端围绕同一会话衔接工作。
-- **图片直接预览**：支持 PNG、JPG、GIF、WebP、SVG 等图片在对话中展示，并可在新窗口打开查看。
-- **文档与文件访问**：保留 PDF、TXT、Markdown、CSV、JSON 等文件的访问入口；具体打开或预览方式由浏览器和设备能力决定。
-- **HTML 页面展示**：支持在会话中嵌入预览 HTML 页面，并处理其本地图片、CSS、JavaScript 等关联资源，尽量保留页面的布局、样式和交互效果。
-- **电脑与手机衔接**：通过网页或 Android 客户端访问电脑上的 Codex 会话，配合扫码配对、自动公网连接和可选 SOCKS5 通道，延续已有工作流程。
-
-“尽量还原原版”是项目的设计目标，不代表所有设备、文件格式和页面效果都完全一致。
-
-## 模块
-
-- `apps/web`：网页界面与服务端接口。
-- `apps/desktop-windows`：Windows 电脑端、自动公网通道和安装程序。
-- `apps/mobile-web-socks`：Android WebView、扫码配对和 SOCKS5。
-- `src`、`packages`：原版内核与共享模块。
-- `scripts`：原版构建和辅助工具。
+- **接着聊**：在项目、置顶或按日期分组的活动视图里找到对话。通过右上角刷新同步记录，在输入框键入 `@` 选择本机 Skills。
+- **换一条路线**：从对话菜单创建分支，保留上下文。需要独立修改代码时，选择 Git 工作区；它从已提交版本创建，不会复制未提交修改。
+- **查看文件**：选择多张图片并在发送前检查缩略图。点击 PDF、CSV、Word 或 HTML 附件打开阅读窗口，右上角关闭；原文件仍可下载。
+- **整理资料**：在知识库设置中选择电脑目录。每篇微信文章与关联论文放在同一文件夹；按标签查找相关文章，进入独立页面与 AI 讨论。
 
 ## 从源码运行
 
-需要 Node.js 24+，以及已安装并登录的 Codex。以下命令在仓库根目录执行：
+需要 Node.js 24、npm 和已登录的 Codex 桌面版。以下命令在仓库根目录的 PowerShell 中执行。先安装锁定的依赖并构建：
 
 ```powershell
-npm ci
-npx --yes pnpm@10 --dir apps/web install --frozen-lockfile
+npm ci --ignore-scripts --no-audit --no-fund
+npx --yes pnpm@10.34.10 --dir apps/web install --frozen-lockfile --ignore-scripts --config.node-linker=hoisted
 npm run build:release
-npm --prefix apps/web run build -- --webpack
+npm --prefix apps/web run typecheck
+npm --prefix apps/web run build
 ```
 
-首次在新环境运行网页时，在当前 PowerShell 进程设置自己的登录信息：
+在同一窗口配置网页账号并启动。若 `codex` 不在 PATH 中，启动前将 `CODEX_REAL_BIN` 设为本机 Codex 可执行文件的绝对路径。
 
 ```powershell
-$env:CODEXBRIDGE_WEB_USERNAME = Read-Host '登录用户名'
-$password = Read-Host '登录密码' -AsSecureString
-$env:CODEXBRIDGE_WEB_PASSWORD = [System.Net.NetworkCredential]::new('', $password).Password
+$env:CODEXBRIDGE_WEB_USERNAME = Read-Host 'Username'
+$loginPassword = Read-Host 'Password' -AsSecureString
+$env:CODEXBRIDGE_WEB_PASSWORD = [System.Net.NetworkCredential]::new('', $loginPassword).Password
 $env:CODEXBRIDGE_WEB_SESSION_SECRET = [guid]::NewGuid().ToString('N') + [guid]::NewGuid().ToString('N')
-npm --prefix apps/web exec -- next start --hostname 127.0.0.1 --port 3000
+npm --prefix apps/web start
 ```
 
-本机入口为 `http://127.0.0.1:3000`。已有账号配置的环境继续使用原账号。上述命令只启动网页服务；手机访问还需要可达的连接入口，自动公网隧道由 Windows 电脑端提供。源码仓库不包含账号、会话数据、签名私钥或预编译安装包。
+打开 [本机登录页](http://127.0.0.1:5659/login)。已有的本地账号优先。以上凭据只用于当前进程及其子进程；重新生成会话密钥会使旧登录失效。可用 `CODEXBRIDGE_WEB_STATE_DIR` 指定独立状态目录，默认使用当前用户的 `.codexbridge`。
+
+## 连接手机
+
+1. 在电脑上启动 Codex，确认能看到自己的项目。单独运行网页只监听本机；手机里的 `127.0.0.1` 指手机自己。
+2. 使用 Windows 客户端时，从托盘设置账号，等待自动公网入口就绪；已有可达入口时，也可配置 `CODEXBRIDGE_WEB_PUBLIC_URL` 后启动源码版网页。临时公网地址变化后需要重新配对。
+3. 打开电脑的 [连接手机](http://127.0.0.1:5659/connect) 页面，生成二维码。在 Android 客户端用相机或相册识别，或在已知电脑地址时使用配对码。可选的 SOCKS5 节点必须能访问目标服务。
+4. 若能看到记录但无法续聊，先保存桌面工作，再从 Windows 客户端选择“修复 Codex 连接”。切换共享连接会重启 Codex。需要撤销时选择“恢复普通 Codex 连接”。
 
 ## 客户端构建
 
-Windows x64 构建需要 Python 3.12、.NET Framework 4.8 编译器及上述网页依赖。将 cloudflared 可执行文件、对应的许可证和来源说明分别准备到 `.codexbridge/desktop/dependencies/cloudflared.exe`、`cloudflared-LICENSE.txt`、`cloudflared-source.txt`，再执行：
+**Windows x64**：完成上述依赖安装，准备 Python 3.12、.NET Framework 4.8 编译器和自行取得的 cloudflared。将 `cloudflared.exe`、对应的 `cloudflared-LICENSE.txt` 和 `cloudflared-source.txt` 放入 `.codexbridge/desktop/dependencies/`。
 
 ```powershell
 py -3.12 -m venv venv-3.12
 $env:CODEX2M_DESKTOP_BUNDLE = '1'
 $env:CODEX2M_NEXT_DIST_DIR = '.next-desktop-v60'
-npm --prefix apps/web run build -- --webpack
-./venv-3.12/Scripts/python.exe scripts/desktop/build-电脑安装包-v101.py
+npm --prefix apps/web run build
+./venv-3.12/Scripts/python.exe scripts/desktop/build-电脑安装包-v234.py
+Remove-Item Env:CODEX2M_DESKTOP_BUNDLE, Env:CODEX2M_NEXT_DIST_DIR
 ```
 
-安装包输出到 `.codexbridge/desktop/artifacts/`。构建会包含本机 Node.js 运行时并取得对应许可证；安装包未做 Windows 代码签名。
+安装包输出到 `.codexbridge/desktop/artifacts/`，未做 Windows 代码签名。打包器使用本机 Node.js 及配套许可，首次构建可能需要访问其官方许可文件。
 
-Android 构建需要 JDK 21、Android SDK 34 和兼容的 Gradle；本地验证使用 Gradle 8.14.3。仓库不附 Gradle Wrapper：
+**Android**：使用 JDK 21、Android SDK 34 和 Gradle 8.14.3。仓库不含 Gradle Wrapper。
 
 ```powershell
 gradle -p apps/mobile-web-socks :app:assembleDebug :app:lintDebug
 ```
 
-正式签名需要自行配置 `CODEX2M_KEYSTORE`、`CODEX2M_KEY_PASSWORD`，密钥别名为 `codexbridge`。默认私人更新源已停用，自建更新服务需要配置自己的更新清单与验签公钥。
+调试包在 `apps/mobile-web-socks/app/build/outputs/apk/debug/`。构建正式版需提供 `CODEX2M_KEYSTORE` 和 `CODEX2M_KEY_PASSWORD`，密钥别名为 `codexbridge`。公开源码不含作者签名、私人更新源、安装包或运行数据。
 
-## 使用流程
+## 可选服务
 
-电脑登录 Codex → 启动电脑端 → 设置账号 → 等待公网入口就绪 → 手机扫码。
+按需在服务启动前配置。AI 解读会向所选模型服务发送问题和相关材料。请只将授权资料放入知识库，并妥善保管配对码和服务凭据。
 
-SOCKS5 是可选通道，自动公网二维码默认直连。临时公网地址重启后可能改变，届时需要重新扫码。
-
-## 后续规划
-
-后续会考虑评估 **Tailscale、EasyTier** 等组网与连接方案，探索更便捷的电脑与手机连接方式。具体接入方案将根据实际测试、使用体验和维护成本确定；此处为后续规划，不代表相关集成已经完成。
-
-## 兼容性
-
-内部包名、类名、环境变量、Cookie 和 Android 标识保持原值，以兼容已有调用和安装。本次没有修改业务逻辑或依赖版本。
+| 功能 | 配置 |
+| --- | --- |
+| 知识库 AI | 设置 `CODEX2M_AI_BASE_URL`、`CODEX2M_AI_API_KEY`、`CODEX2M_AI_MODEL`。默认使用 Chat Completions；需要 Responses 时设 `CODEX2M_AI_WIRE_API=responses`。直接问答无需外部执行器，Harness 模式另需 `EVO_CODE_BIN` 指向 Every Code。 |
+| 微信采集 | 可配置 `CODEX2M_WECHAT_ARTICLE_URL`、`CODEX2M_WECHAT_PDF_URL`、`CODEX2M_WECHAT_IMAGE_URL` 和 `CODEX2M_WECHAT_API_KEY`。 |
+| 论文与引用 | DOI 下载依赖本机 `doi2full-text` 技能及浏览器环境，可指定 `CODEX2M_PAPER_PYTHON`、`DOI2FULL_TEXT_SKILL_DIR`。PDF 解读需在 `py -3.12` 环境安装 PyMuPDF。兼容的元数据接口使用 `CODEX2M_METADATA_URL` 和可选的 `CODEX2M_METADATA_API_KEY`。 |
+| 期刊评级 | `CODEX2M_JOURNAL_FILE` 指向自备授权 JSON 的绝对路径。顶层 `journals` 数组每项含 `name` 和 `ratings`；每条评级含 `field`、`subject`、`grade`。缺少数据时不提供评级。 |
+| 知识图谱 | 在状态目录的 `wiki-graph/` 放置可信的 `graph.html` 和 `assets/vis-network.min.js`。脚本的 SHA-384 必须与 HTML 的 `integrity` 一致。 |
+| 媒体工具 | 按需在 PATH 中安装 FFmpeg 和 ffprobe，或指定 `CODEXBRIDGE_FFMPEG_PATH` 与 `CODEXBRIDGE_FFPROBE_PATH`。 |
 
 ## 验证与许可
 
-仓库：[lavineyangleo/Codex2M](https://github.com/lavineyangleo/Codex2M)。许可证见 [MIT LICENSE](LICENSE)，第三方依赖说明见 [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md)。
+[CI](.github/workflows/ci.yml) 检查生产模块、核心会话与配置测试、网页类型和生产构建。可单独运行同一组测试：
 
-生产模块编译、网页生产构建和 30 项核心会话/配置测试已在本地通过；CI 使用同样的核心检查。`build:release` 编译生产模块，不代表旧实验示例及全部测试均通过类型检查。桌面同步依赖 Codex 协议与本机状态，跨设备网络及真实手机体验仍需按实际环境验证。
+```powershell
+npm test -- test/core/bridge_session_service.test.ts test/providers/codex/config.test.ts test/providers/codex/auth_state.test.ts
+```
+
+本次在 Windows 上检查了 30 项核心测试、网页生产构建、桌面打包和 Android 调试构建及 lint。包内服务已验证登录、项目与对话目录读取、知识库索引，以及 PDF、CSV、DOCX、HTML 的按需预览。尚未在实体手机上验证跨网续聊。桌面连接依赖本机 Codex 版本和登录状态。
+
+[项目仓库](https://github.com/lavineyangleo/Codex2M) · [MIT 许可证](LICENSE) · [第三方说明](THIRD_PARTY_NOTICES.md)
 
 ## 致谢
 
-感谢 [Gan-Xing](https://github.com/Gan-Xing) 及 [CodexBridge](https://github.com/Gan-Xing/CodexBridge) 项目的贡献者，为 Codex2M 提供了最初的代码基础。Codex2M 在此基础上，围绕手机访问、Windows 电脑端、Android 客户端、扫码配对及 SOCKS5 连接进行了后续开发与改进。
-
-感谢原作者的工作与分享。原有版权及许可声明予以保留。
+感谢 [Gan-Xing](https://github.com/Gan-Xing) 和 [CodexBridge](https://github.com/Gan-Xing/CodexBridge) 的贡献者提供原始代码基础。Codex2M 在此基础上发展了 Windows 客户端、手机访问、扫码配对和 SOCKS5 连接，保留原有版权和许可声明。

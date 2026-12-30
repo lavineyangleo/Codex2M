@@ -4,6 +4,8 @@ import { ComposerLoading } from './composer-loading-输入框预加载-v86';
 import { useChatAttachments } from './attachments-聊天附件-v49';
 import { ChatSkills } from './skills-聊天检索-v49';
 import { DesktopStatus } from './desktop-state-设备与权限-v49';
+import { ThreadForkDialog } from './thread-fork-分支选择-v226';
+import { ThreadRefresh } from './thread-refresh-同步记录-v230';
 import { ExecutionProgress } from './execution-progress-执行进展-v50';
 import { BrandLogo } from '@/components/brand-品牌标识-v2';
 
@@ -21,7 +23,9 @@ import { CodexThreadMessages } from '@/components/codex-thread-messages';
 import { ThreadTitle } from '@/components/thread-title-会话标题-v1';
 import { ThreadConnectionState, ThreadDetails } from '@/components/thread-details-会话详情-v1';
 import type { ThreadActivity } from '@/lib/thread-activity-处理状态-v1';
-import type { ThreadSyncState } from '@/components/hooks/use-thread-sync-消息同步-v1';
+import { useThreadSync } from '@/components/hooks/use-thread-sync-消息同步-v1';
+import { mergeMessageWindow, withLocalReply, type LocalReply, type MessagePage } from '@/lib/message-sync-消息合并-v1';
+import { isTerminal, type ThreadProgress } from '@/lib/thread-progress-轮次快照-v264';
 import { PENDING_CREATED_THREAD_STORAGE_KEY, useCodexWorkspace } from '@/components/codex-workspace-context';
 import type {
   WebCodexThreadMessage,
@@ -519,6 +523,8 @@ export function CodexThreadPane({
     toggleSidebar,
   } = useCodexWorkspace();
   const [menuOpen, setMenuOpen] = useState(false);
+  const [forkOpen, setForkOpen] = useState(false);
+  useEffect(() => { setForkOpen(false); }, [threadId]);
   const [permissionsMenuOpen, setPermissionsMenuOpen] = useState(false);
   const [updatingMeta, setUpdatingMeta] = useState(false);
   const [deletingThread, setDeletingThread] = useState(false);
@@ -526,7 +532,7 @@ export function CodexThreadPane({
   const [updatingModelSettings, setUpdatingModelSettings] = useState(false);
   const [loadingModelOptions, setLoadingModelOptions] = useState(false);
   const [permissionsMode, setPermissionsMode] = useState<PermissionsMode>(
-    initialThreadSettings?.permissionsMode ?? 'default-permissions',
+    initialThreadSettings?.permissionsMode ?? 'full-access',
   );
   const [modelOptions, setModelOptions] = useState<ThreadModelOptions | null>(null);
   const [composerText, setComposerText] = useState('');
@@ -534,20 +540,55 @@ export function CodexThreadPane({
   const [replyDisconnected, setReplyDisconnected] = useState(false);
   const [replyError, setReplyError] = useState<string | null>(null);
   const [modelLoadError, setModelLoadError] = useState<string | null>(null);
-  const [threadMessages, setThreadMessages] = useState<WebCodexThreadMessage[]>(initialThreadMessages);
-  const [threadHasMore, setThreadHasMore] = useState(initialThreadHasMore);
-  const [threadSync, setThreadSync] = useState<ThreadSyncState>({ status: 'connecting', lastSyncedAt: null });
+  const [page, setPage] = useState<MessagePage>({ items: initialThreadMessages, hasMore: initialThreadHasMore });
+  const [localReply, setLocalReply] = useState<LocalReply | null>(null);
+  const runTurn = useRef<string | null>(null);
   const [renamingThread, setRenamingThread] = useState(false);
   const [detailsOpen, setDetailsOpen] = useState(false);
+  const manualRefreshRef = useRef<(() => Promise<ThreadProgress>) | null>(null);
   const menuRef = useRef<HTMLDivElement | null>(null);
   const permissionsMenuRef = useRef<HTMLDivElement | null>(null);
   const permissionsPopoverRef = useRef<HTMLDivElement | null>(null);
   const permissionsPosition = useAnchoredPopover(permissionsMenuOpen, permissionsMenuRef, permissionsPopoverRef);
   const composerInputRef = useRef<HTMLTextAreaElement | null>(null);
   const attachments = useChatAttachments({ threadId });
-  const threadStop = useThreadStop(threadId);
   const replyStreamRef = useRef<{ close: () => void } | null>(null);
   const pendingReplyText = useRef('');
+  const { sync: threadSync, progress } = useThreadSync({
+    threadId, sending: sendingReply, manualRefreshRef,
+    onSnapshot(snapshot) {
+      setPage(current => mergeMessageWindow(current, snapshot));
+      const latest = snapshot.progress;
+      if (runTurn.current && !replyStreamRef.current && latest.turnId && latest.status !== 'unknown'
+        && latest.turnId !== runTurn.current && snapshot.items.some(m => m.turnId === runTurn.current)) {
+        // The desktop has already advanced past our detached run. Render its
+        // saved messages, without assigning the newer turn's outcome to it.
+        runTurn.current = null;
+        setSendingReply(false);
+        setLocalReply(null);
+        setReplyDisconnected(false);
+        return;
+      }
+      if (!runTurn.current || runTurn.current !== latest.turnId || !isTerminal(latest.status)) return;
+      const finishedId = runTurn.current;
+      runTurn.current = null;
+      closeReplyStream();
+      setSendingReply(false);
+      setReplyDisconnected(false);
+      setReplyError(latest.status === 'failed' ? '电脑端本轮处理失败，请查看对话记录。' : null);
+      pendingReplyText.current = '';
+      window.sessionStorage.removeItem(`codexbridge-web-retry:${threadId}`);
+      // Keep any last streamed answer until its stored counterpart arrives.
+      const saved = snapshot.items.some(m => m.turnId === finishedId && m.role === 'assistant' && m.text);
+      setLocalReply(current => saved || !current?.assistant.text || current.assistant.failed ? null : {
+        ...current, assistant: { ...current.assistant, pending: false, processPending: false, activity: null },
+      });
+    },
+  });
+  const threadMessages = withLocalReply(page.items, localReply);
+  const awaitingTurn = sendingReply && (!localReply?.turnId || localReply.turnId !== progress?.turnId);
+  const confirmed = threadSync.status === 'synced' && !awaitingTurn;
+  const threadStop = useThreadStop(threadId, confirmed && progress?.running ? progress.turnId ?? null : null, manualRefreshRef);
   const autoStartedDraftThreadRef = useRef<string | null>(null);
   const [pendingThreadSummary, setPendingThreadSummary] = useState<WebCodexThreadSummary | null>(() => (
     typeof window === 'undefined' ? null : getPendingCreatedThread(threadId)
@@ -586,27 +627,35 @@ export function CodexThreadPane({
       status,
       activity,
     );
-    setThreadMessages((current) => [
-      ...current.filter((message) => message.source !== 'stream'),
-      nextAssistantMessage,
-    ]);
+    const turnId = runTurn.current;
+    setLocalReply(current => current && current.assistant.id === draftId
+      ? { ...current, assistant: nextAssistantMessage, turnId } : current);
   }
 
   function replaceStreamFailureMessage(draftId: string, timestamp: string, text: string) {
-    setComposerText(current => current || pendingReplyText.current);
-    setThreadMessages((current) => [
-      ...current.filter((message) => message.source !== 'stream'),
-      {
-        id: `${draftId}:failed`,
-        role: 'assistant',
-        failed: true,
-        pending: false,
-        source: 'stream',
-        text: formatWebReplyError(text),
-        timestamp,
+    const retry = pendingReplyText.current;
+    setComposerText(current => current || retry);
+    setLocalReply(current => current && current.assistant.id === draftId ? {
+      ...current, assistant: {
+        ...current.assistant, failed: true, pending: false, processPending: false, activity: null,
+        text: current.assistant.text || formatWebReplyError(text), timestamp,
       },
-    ]);
+    } : current);
   }
+
+  const modeSyncBusy = useRef(false);
+  modeSyncBusy.current = updatingModelSettings || loadingModelOptions;
+  useEffect(() => {
+    const receive = (event: Event) => {
+      const data = (event as CustomEvent).detail;
+      if (data?.threadId !== threadId || !data.connected || modeSyncBusy.current) return;
+      setModelOptions(current => current && typeof data.model === 'string'
+        ? { ...current, model: data.model, effectiveModelId: data.model,
+            ...(typeof data.reasoningEffort === 'string' ? { reasoningEffort: data.reasoningEffort, effectiveReasoningEffort: data.reasoningEffort } : {}) } : current);
+    };
+    window.addEventListener('codex2m-desktop-state-v242', receive);
+    return () => window.removeEventListener('codex2m-desktop-state-v242', receive);
+  }, [threadId]);
 
   function applyModelOptionsSnapshot(snapshot: ThreadModelOptions | null) {
     if (!snapshot) {
@@ -640,7 +689,28 @@ export function CodexThreadPane({
     }
   }
 
+  // The web observer is short-lived. Its timeout or a 404 after a web restart
+  // cannot undo a turn already accepted by the desktop.
+  function followAcceptedTurn() {
+    const turnId = runTurn.current;
+    if (!turnId) return false;
+    closeReplyStream();
+    setReplyDisconnected(false);
+    setReplyError(null);
+    setLocalReply(current => current ? { ...current, turnId } : current);
+    void manualRefreshRef.current?.().catch(() => {});
+    return true;
+  }
+
   function applyRunSnapshot(snapshot: ReplyRunSnapshot, draftId: string, draftTimestamp: string) {
+    if (snapshot.sourceThreadId !== threadId) return;
+    const firstTurn = !runTurn.current && snapshot.turnId;
+    if (snapshot.turnId) runTurn.current = snapshot.turnId;
+    if (firstTurn) {
+      pendingReplyText.current = '';
+      window.sessionStorage.removeItem(`codexbridge-web-retry:${threadId}`);
+    }
+    if (snapshot.status === 'failed' && followAcceptedTurn()) return;
     setReplyDisconnected(false);
     replaceStreamAssistantMessages(
       draftId,
@@ -654,21 +724,17 @@ export function CodexThreadPane({
     if (snapshot.status === 'completed') {
       pendingReplyText.current = '';
       window.sessionStorage.removeItem(`codexbridge-web-retry:${threadId}`);
-      if (Array.isArray(snapshot.items)) {
-        setThreadMessages(attachProcessToFinalAssistantMessages(snapshot.items, snapshot.commentaryText));
-        setThreadHasMore(Boolean(snapshot.hasMore));
-      } else {
-        replaceStreamAssistantMessages(
-          draftId,
-          draftTimestamp,
-          snapshot.assistantText,
-          snapshot.commentaryText,
-          'completed',
-        );
+      if (snapshot.items?.length && (!snapshot.finalThreadId || snapshot.finalThreadId === threadId)) {
+        const items = attachProcessToFinalAssistantMessages(snapshot.items, snapshot.commentaryText);
+        setPage(current => mergeMessageWindow(current, { items, hasMore: Boolean(snapshot.hasMore) }));
+        if (!snapshot.turnId || items.some(m => m.turnId === snapshot.turnId && m.role === 'assistant' && m.text)) {
+          setLocalReply(null);
+        }
       }
       setReplyError(null);
       setSendingReply(false);
       closeReplyStream();
+      void manualRefreshRef.current?.().catch(() => {});
       void refreshThreads();
       const nextThreadId = typeof snapshot.finalThreadId === 'string' ? snapshot.finalThreadId.trim() : '';
       if (nextThreadId && nextThreadId !== threadId) {
@@ -682,6 +748,9 @@ export function CodexThreadPane({
       setReplyError(snapshot.error || '发送失败');
       setSendingReply(false);
       closeReplyStream();
+      void manualRefreshRef.current?.().catch(() => {});
+    } else if (firstTurn) {
+      void manualRefreshRef.current?.().catch(() => {});
     }
   }
 
@@ -692,6 +761,7 @@ export function CodexThreadPane({
       replyStreamRef.current = observeReplyRun(threadId, runId,
         snapshot => applyRunSnapshot(snapshot, draftId, draftTimestamp),
         message => {
+          if (followAcceptedTurn()) return;
           replaceStreamFailureMessage(draftId, draftTimestamp, message);
           setReplyError(message); setSendingReply(false); closeReplyStream();
         }, connected => setReplyDisconnected(!connected));
@@ -701,6 +771,7 @@ export function CodexThreadPane({
     replyStreamRef.current = stream;
 
     const handleSnapshot = (event: MessageEvent<string>) => {
+      if (replyStreamRef.current !== stream) return;
       try {
         const snapshot = JSON.parse(event.data) as ReplyRunSnapshot;
         applyRunSnapshot(snapshot, draftId, draftTimestamp);
@@ -717,29 +788,29 @@ export function CodexThreadPane({
     stream.addEventListener('done', handleSnapshot);
     stream.addEventListener('failed', handleSnapshot);
     stream.onerror = () => {
+      if (replyStreamRef.current !== stream) return;
       setReplyDisconnected(true);
       polling();
     };
   }
 
   useEffect(() => {
-    setThreadMessages(initialThreadMessages);
+    runTurn.current = null;
     setRenamingThread(false);
     setDetailsOpen(false);
     pendingReplyText.current = window.sessionStorage.getItem(`codexbridge-web-retry:${threadId}`) || '';
     setComposerText(pendingReplyText.current);
-    setThreadHasMore(initialThreadHasMore);
     setMenuOpen(false);
     setPermissionsMenuOpen(false);
     setReplyError(null);
     setSendingReply(false);
     setUpdatingPermissions(false);
     setUpdatingModelSettings(false);
-    setPermissionsMode(initialThreadSettings?.permissionsMode ?? 'default-permissions');
+    setPermissionsMode(initialThreadSettings?.permissionsMode ?? 'full-access');
     setModelOptions(null);
     setPendingThreadSummary(typeof window === 'undefined' ? null : getPendingCreatedThread(threadId));
     closeReplyStream();
-  }, [initialThreadHasMore, initialThreadMessages, initialThreadSettings?.permissionsMode, threadId]);
+  }, [threadId]);
 
   useEffect(() => {
     setPreferredLaunchPermissionsMode(permissionsMode);
@@ -859,11 +930,12 @@ export function CodexThreadPane({
   }
 
   async function submitReplyText(rawText: string) {
-    if (sendingReply) {
+    if (sendingReply || threadStop.running) {
       return;
     }
     let text = rawText.trim();
     if (!text && !attachments.hasFiles) return;
+    runTurn.current = null;
     setSendingReply(true);
     try { text = await attachments.prepare(text); }
     catch (error) { setReplyError(error instanceof Error ? error.message : '附件上传失败'); setSendingReply(false); return; }
@@ -882,11 +954,10 @@ export function CodexThreadPane({
       timestamp,
     };
 
-    setThreadMessages((current) => [
-      ...current.filter((message) => message.source !== 'stream'),
-      optimisticUserMessage,
-      buildStreamAssistantMessage(assistantDraftId, timestamp, '', '', 'queued'),
-    ]);
+    setLocalReply({
+      user: optimisticUserMessage, turnId: null,
+      assistant: buildStreamAssistantMessage(assistantDraftId, timestamp, '', '', 'queued'),
+    });
     setComposerText('');
     setSendingReply(true);
     setReplyDisconnected(false);
@@ -1021,6 +1092,7 @@ export function CodexThreadPane({
             </div>
             <div className="workspace-thread-topbar-actions">
               <DesktopStatus threadId={threadId} />
+              <ThreadRefresh key={threadId} refreshRef={manualRefreshRef} threadId={threadId} />
             {activeThread ? (
               <div className="workspace-thread-menu" ref={menuRef}>
                 <button
@@ -1035,6 +1107,7 @@ export function CodexThreadPane({
                 {menuOpen ? (
                   <div className="workspace-thread-menu-popover">
                     <button className="workspace-thread-menu-item" type="button" onClick={openDetails}>会话详情</button>
+                    <button className="workspace-thread-menu-item" type="button" onClick={() => { setMenuOpen(false); setForkOpen(true); }}>分支 / Fork</button>
                     <button className="workspace-thread-menu-item" type="button"
                       onClick={() => { setMenuOpen(false); setRenamingThread(true); }}>重命名</button>
                     <button
@@ -1071,26 +1144,23 @@ export function CodexThreadPane({
 
         <ThreadDetails open={detailsOpen} title={threadDisplayTitle} cwd={activeThread?.cwd}
           updatedAt={activeThread?.updatedAtLabel} sync={threadSync} onClose={closeDetails} />
+        <ThreadForkDialog key={threadId} open={forkOpen} threadId={threadId} onClose={() => setForkOpen(false)}
+          onCreated={async id => { await refreshThreads().catch(() => {}); router.push(`/sessions/codex/${id}`); }} />
 
         <section className="workspace-thread-stream">
           <CodexThreadMessages
             key={threadId}
-            initialHasMore={threadHasMore}
+            initialHasMore={page.hasMore}
             initialItems={threadMessages}
             threadId={threadId}
             viewportVisible={threadViewportVisible}
-            syncingPaused={sendingReply}
-            replyDisconnected={replyDisconnected}
-            onSyncStateChange={setThreadSync}
-            onHistorySnapshot={snapshot => {
-              setThreadMessages(snapshot.items);
-              setThreadHasMore(snapshot.hasMore);
-            }}
+            setPage={setPage}
+            disconnected={(replyDisconnected && !confirmed) || ['paused', 'offline', 'reconnecting', 'unknown'].includes(threadSync.status)}
           />
         </section>
 
         <section className="workspace-thread-composer">
-          <ExecutionProgress key={threadId} threadId={threadId} />
+          <ExecutionProgress key={threadId} progress={awaitingTurn ? null : progress} sync={threadSync} />
           <form className="workspace-composer-shell workspace-composer-shell-live workspace-composer-form" onSubmit={handleReplySubmit}>
             <ComposerLoading active={loadingModelOptions || threadSync.status === 'connecting'} />
             {attachments.chips}
@@ -1119,8 +1189,8 @@ export function CodexThreadPane({
                 loading={loadingModelOptions} disabled={sendingReply || updatingModelSettings}
                 onLoad={() => { setPermissionsMenuOpen(false); void loadModelOptions(); }} onChange={applyModelUpdate} />
             </div>
-            {threadStop.running ? <button type="button" className="workspace-composer-send" aria-label="停止当前回复" title="停止当前回复" disabled={threadStop.stopping} onClick={() => void threadStop.stop()}>
-              <span aria-hidden="true" style={{ width: 14, height: 14, borderRadius: 3, background: 'currentColor' }} />
+            {threadStop.running ? <button type="button" className="workspace-composer-send" aria-label={threadStop.stopping ? '正在停止当前回复' : '停止当前回复'} title={threadStop.stopping ? '等待电脑确认停止' : '停止当前回复'} aria-busy={threadStop.stopping} disabled={threadStop.stopping} onClick={() => void threadStop.stop()}>
+              <span aria-hidden="true" style={{ width: 14, height: 14, borderRadius: 3, background: 'currentColor', opacity: threadStop.stopping ? 0.45 : 1 }} />
             </button> : <button
               aria-label="发送"
               className="workspace-composer-send"

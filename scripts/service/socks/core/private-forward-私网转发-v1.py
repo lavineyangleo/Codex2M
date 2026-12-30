@@ -1,5 +1,7 @@
 """Bridge one private loopback alias to the SSH reverse port, without proxying arbitrary targets."""
 import asyncio
+import ipaddress
+import os
 
 
 async def copy(reader, writer):
@@ -36,7 +38,10 @@ async def handle(reader, writer):
 
 
 async def main():
-    server = await asyncio.start_server(handle, '10.126.126.1', 3000, limit=131072)
+    address = ipaddress.IPv4Address(os.environ['CODEX2M_DESKTOP_IP'])
+    if address not in ipaddress.IPv4Network('10.0.0.0/8'):
+        raise ValueError('Set CODEX2M_DESKTOP_IP to the private overlay address')
+    server = await asyncio.start_server(handle, str(address), 5659, limit=131072)
     async with server:
         await server.serve_forever()
 

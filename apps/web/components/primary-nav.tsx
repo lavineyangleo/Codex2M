@@ -15,7 +15,7 @@ export function PrimaryNav() {
     <nav className="nav" aria-label="Primary">
       <a className={isActive(pathname, '/sessions') ? 'active' : ''} href="/sessions">聊天</a>
       <a className={isActive(pathname, '/automations') ? 'active' : ''} href="/automations">自动化</a>
-      <a className={isActive(pathname, '/runtime') ? 'active' : ''} href="/runtime">设置</a>
+      <a className={isActive(pathname, '/knowledge-base') ? 'active' : ''} href="/knowledge-base">知识库</a>
     </nav>
   );
 }

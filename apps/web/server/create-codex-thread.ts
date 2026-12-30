@@ -35,7 +35,7 @@ async function main() {
   const payload = JSON.parse(raw || '{}') as InputPayload;
   const cwd = normalizeText(payload.cwd);
   const model = normalizeText(payload.model) || DEFAULT_WEB_MODEL;
-  const permissionsMode = normalizePermissionsMode(payload.permissionsMode);
+  const permissionsMode = normalizePermissionsMode(payload.permissionsMode) ?? 'full-access';
   const reasoningEffort = normalizeText(payload.reasoningEffort);
   const stateDir = normalizeText(payload.stateDir);
   const repoRoot = normalizeText(payload.repoRoot);

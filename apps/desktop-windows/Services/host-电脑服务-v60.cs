@@ -15,9 +15,15 @@ namespace Codex2M.Desktop {
         Process ssh;
         readonly AutomaticTunnel automatic;
         bool connecting;
+        bool recoveringWeb;
+        DateTime nextWebRecovery = DateTime.MinValue;
+        bool tunnelHealthy;
+        int tunnelFailures;
+        DateTime nextHealthCheck = DateTime.MinValue;
+        string TunnelLease { get { return Path.Combine(localRoot,"tunnel-lease-v175.json"); } }
         public string ConnectionOrigin { get { return Config.TunnelEnabled ? Config.MobileOrigin : automatic.Origin; } }
         public bool Connecting { get { return connecting; } }
-        public bool ConnectionReady { get { return Config.TunnelEnabled ? Alive(ssh) : automatic.Running && automatic.Origin != null; } }
+        public bool ConnectionReady { get { return Config.TunnelEnabled ? tunnelHealthy && Alive(ssh) : automatic.Running && automatic.Origin != null; } }
         bool paused, disposed;
         DateTime nextTunnelAttempt = DateTime.MinValue;
         public Settings Config { get; private set; }
@@ -109,13 +115,52 @@ namespace Codex2M.Desktop {
             return "";
         }
         public async Task TickTunnel() {
-            if (disposed || paused || connecting || DateTime.UtcNow < nextTunnelAttempt || !await IsWebReady()) return;
+            // Recover only an owned process that exited; an explicit stop remains paused.
+            if (!disposed && !paused && !recoveringWeb && web != null && !Alive(web) && DateTime.UtcNow >= nextWebRecovery) {
+                recoveringWeb = true;
+                nextWebRecovery = DateTime.UtcNow.AddSeconds(20);
+                try {
+                    int exitCode = web.ExitCode;
+                    LogWebRecovery("Owned web process exited, code=" + exitCode + "; restarting");
+                    web.Dispose(); web = null;
+                    await StartWeb();
+                    LogWebRecovery("Web service recovered");
+                } catch (Exception error) {
+                    LastError = "网页服务恢复失败：" + error.Message;
+                    LogWebRecovery(LastError);
+                } finally { recoveringWeb = false; }
+            }
+
+            if (disposed || paused || connecting || DateTime.UtcNow < nextTunnelAttempt) return;
             if (disposed) return;
             connecting = true;
             try {
+                if (!await IsWebReady()) {
+                    if (disposed || paused) return;
+                    tunnelHealthy=false; ClearMobileOrigin();
+                    LastError="电脑网页服务已断开，正在恢复…";
+                    await StartWeb();
+                    if (disposed || paused) return;
+                    if (!await IsWebReady()) {
+                        nextTunnelAttempt=DateTime.UtcNow.AddSeconds(15);
+                        return;
+                    }
+                    nextHealthCheck=DateTime.MinValue;
+                }
                 if(Config.TunnelEnabled) {
                     if(!Alive(ssh)) { nextTunnelAttempt=DateTime.UtcNow.AddSeconds(15); StartTunnel(); }
-                    LastError="";
+                    if(DateTime.UtcNow >= nextHealthCheck) {
+                        nextHealthCheck=DateTime.UtcNow.AddSeconds(10);
+                        bool healthy=await Task.Run(() => TunnelHealth.Probe(Config));
+                        if(disposed || paused) return;
+                        if(healthy && Alive(ssh)) {
+                            tunnelHealthy=true; tunnelFailures=0; WriteMobileOrigin(); LastError="";
+                        } else {
+                            tunnelHealthy=false; tunnelFailures++; ClearMobileOrigin();
+                            LastError="手机通道检测未通过，正在重连指定 SOCKS5 节点。";
+                            if(tunnelFailures>=3) { Stop(ref ssh); tunnelFailures=0; nextTunnelAttempt=DateTime.UtcNow.AddSeconds(3); }
+                        }
+                    }
                 } else if(Config.AutomaticPublicConnection) {
                     if(await automatic.Connect(Config.Port)) {
                         if(disposed) return;
@@ -132,6 +177,8 @@ namespace Codex2M.Desktop {
         public void StartTunnel() {
             if (Alive(ssh)) return;
             ValidateTunnel(Config);
+            ssh=TunnelHealth.Adopt(TunnelLease,Config);
+            if(Alive(ssh)) { nextHealthCheck=DateTime.MinValue; return; }
             string sshBin = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.System), "OpenSSH", "ssh.exe");
             if (!File.Exists(sshBin)) throw new FileNotFoundException("请先在 Windows 可选功能中安装 OpenSSH 客户端。");
             string knownHosts = Path.Combine(localRoot, "known_hosts").Replace('\\', '/');
@@ -140,7 +187,8 @@ namespace Codex2M.Desktop {
                 + " -R " + LocalStore.Quote("127.0.0.1:" + Config.RemotePort + ":127.0.0.1:" + Config.Port)
                 + " " + LocalStore.Quote(Config.SshUser + "@" + Config.SshHost);
             ssh = Start(StartInfo(sshBin, args, localRoot), "tunnel");
-            WriteMobileOrigin();
+            TunnelHealth.Save(TunnelLease,Config,ssh);
+            tunnelHealthy=false; nextHealthCheck=DateTime.MinValue;
         }
         public static void ValidateTunnel(Settings config) {
             if (!System.Text.RegularExpressions.Regex.IsMatch(config.SshHost ?? "", @"^[a-zA-Z0-9][a-zA-Z0-9.:-]{0,252}$")
@@ -152,7 +200,16 @@ namespace Codex2M.Desktop {
                 || (origin.Scheme != "https" && !(origin.Scheme == "http" && System.Text.RegularExpressions.Regex.IsMatch(origin.Host, @"^10\.(\d{1,3}\.){2}\d{1,3}$"))))
                 throw new ArgumentException("手机入口须为 HTTPS 地址或实际配置的 10.x 私网 HTTP 地址。");
         }
+        void ClearMobileOrigin() {
+            try {
+                string file=Path.Combine(Config.RuntimeStateRoot,"runtime","mobile-access-v1.json");
+                if(!File.Exists(file)) return;
+                var saved=LocalStore.Json.Deserialize<Dictionary<string,object>>(File.ReadAllText(file));
+                if(ssh!=null && saved.ContainsKey("pid") && Convert.ToInt32(saved["pid"])==ssh.Id) File.Delete(file);
+            } catch { }
+        }
         void WriteMobileOrigin() {
+            if(!tunnelHealthy || !Alive(ssh)) return;
             Uri origin = new Uri(Config.MobileOrigin);
             var data = new { origin = origin.GetLeftPart(UriPartial.Authority), transport = "socks5", virtualIp = origin.Host,
                 pid = ssh.Id, updatedAt = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds() };
@@ -175,7 +232,10 @@ namespace Codex2M.Desktop {
             process.OutputDataReceived += log; process.ErrorDataReceived += log;
             process.Start(); process.BeginOutputReadLine(); process.BeginErrorReadLine(); return process;
         }
-        public void StopTunnel() { automatic.Dispose(); Stop(ref ssh); }
+        void LogWebRecovery(string message) {
+            try { lock (logLock) { File.AppendAllText(Path.Combine(localRoot, "web.log"), DateTime.Now.ToString("s") + " [recovery-v192] " + message + Environment.NewLine, Encoding.UTF8); } } catch { }
+        }
+        public void StopTunnel() { tunnelHealthy=false; ClearMobileOrigin(); automatic.Dispose(); Stop(ref ssh); }
         public void StopWeb() { paused = true; StopTunnel(); Stop(ref web); }
         static void Stop(ref Process process) {
             if (process == null) return;

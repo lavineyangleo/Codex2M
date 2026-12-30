@@ -80,8 +80,8 @@
 .thread-artifact figcaption span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .thread-artifact figcaption a { color: #30644d; flex-shrink: 0; text-decoration: none; }
 .thread-artifact img { display: block; width: 100%; height: auto; max-height: 700px; object-fit: contain; }
-.thread-html-preview summary { padding: 10px 12px; font-size: 12px; cursor: pointer; color: #50624f; }
-.thread-html-preview iframe { display: block; width: 100%; height: min(65vh, 600px); min-height: 340px; border: 0; border-top: 1px solid #e5eae2; background: white; }
+:is(.thread-artifact-html, .thread-artifact-file) figcaption { padding-block: 0; background: var(--g-bubble, #f1f5ef); }
+:is(.thread-artifact-html, .thread-artifact-file) figcaption :is(button, a) { display: inline-flex; align-items: center; justify-content: center; flex-shrink: 0; min-width: 44px; min-height: 44px; color: var(--g-ink, #25322f); }
 .thread-message-body img { max-width: 100%; height: auto; }
 .thread-message-flow { display: grid; gap: 22px; padding-bottom: 12px; }
 .thread-messages-load-more button { color: #536451; background: #eef3eb; border: 1px solid #dce4d7; border-radius: 8px; padding: 8px 14px; cursor: pointer; }

@@ -3,21 +3,23 @@
 import { memo, useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import ReactMarkdown from 'react-markdown';
 import remarkGfm from 'remark-gfm';
-import { MessageArtifacts } from '@/components/message-artifacts-附件预览-v1';
+import { ImagePreview } from './image-preview-图片详情-v112';
+import { canPreviewInChat, MessageArtifacts } from '@/components/message-artifacts-附件预览-v1';
+import { DocumentPreview } from '@/components/document-preview-全屏阅读-v208';
 import type { WebCodexThreadMessage } from '@/lib/server/queries';
-import { mergeMessageWindow, type MessagePage } from '@/lib/message-sync-消息合并-v1';
-import { useThreadSync, type ThreadSyncState } from '@/components/hooks/use-thread-sync-消息同步-v1';
+import type { Dispatch, SetStateAction } from 'react';
+import type { MessagePage } from '@/lib/message-sync-消息合并-v1';
 import { ThreadActivityIndicator } from '@/components/thread-activity-处理动画-v1';
+import { splitUploadMessage } from '@/lib/upload-message-附件信息-v218';
+import '../app/styles/sent-images-发送图片-v218.css';
 
 type CodexThreadMessagesProps = {
   initialItems: WebCodexThreadMessage[];
   initialHasMore: boolean;
   threadId: string;
   viewportVisible?: boolean;
-  syncingPaused?: boolean;
-  replyDisconnected?: boolean;
-  onSyncStateChange?: (state: ThreadSyncState) => void;
-  onHistorySnapshot?: (page: MessagePage) => void;
+  disconnected: boolean;
+  setPage: Dispatch<SetStateAction<MessagePage>>;
 };
 
 type MessageResponse = {
@@ -27,13 +29,21 @@ type MessageResponse = {
 
 const HISTORY_PAGE_SIZE = 40;
 
-const MarkdownMessage = memo(function MarkdownMessage({ text }: { text: string }) {
+const MarkdownMessage = memo(function MarkdownMessage({ text, artifacts }: {
+  text: string;
+  artifacts?: WebCodexThreadMessage['artifacts'];
+}) {
   return (
     <ReactMarkdown
       components={{
-        a: ({ node: _node, ...props }) => (
-          <a {...props} rel="noreferrer" target="_blank" />
-        ),
+        img: ({ src, alt }) => typeof src === 'string' ? <ImagePreview src={src} alt={alt || ''} /> : null,
+        a: ({ node: _node, ...props }) => {
+          const file = artifacts?.find(item => item.url === props.href);
+          if (file && canPreviewInChat(file)) {
+            return <DocumentPreview src={file.url} name={file.name} title={props.title}>{props.children}</DocumentPreview>;
+          }
+          return <a {...props} rel="noreferrer" target="_blank" />;
+        },
         code: ({ className, children, ...props }) => {
           const isBlock = typeof className === 'string' && className.includes('language-');
           if (isBlock) {
@@ -88,6 +98,7 @@ const MessageRow = memo(function MessageRow({
   disconnected,
 }: MessageRowProps) {
   const rowRef = useRef<HTMLElement | null>(null);
+  const display = message.role === 'user' ? splitUploadMessage(message.text || '') : {text:message.text,files:[]};
 
   useLayoutEffect(() => {
     const node = rowRef.current;
@@ -138,14 +149,15 @@ const MessageRow = memo(function MessageRow({
           </div>
         ) : null}
         <div className="thread-message-body">
-          {message.text
-            ? <MarkdownMessage text={message.text} />
+          {display.text
+            ? <MarkdownMessage text={display.text} artifacts={message.artifacts} />
             : !message.artifacts?.length && !message.pending ? (
                 <p className="thread-message-placeholder">
                   {message.pending ? '正在思考…' : '\u00A0'}
                 </p>
               ) : null}
           <MessageArtifacts artifacts={message.artifacts ?? []} />
+          {display.files.length>0&&<div className="sent-attachment-paths-v218">{display.files.map((file,index)=><p key={`${file.path}-${index}`} title={file.path}>{file.path}</p>)}</div>}
         </div>
         {message.role === 'assistant' && message.pending && !message.failed ? <ThreadActivityIndicator
           activity={message.activity ?? { kind: 'working', label: '正在处理', startedAt: message.timestamp }}
@@ -156,38 +168,17 @@ const MessageRow = memo(function MessageRow({
 });
 
 export function CodexThreadMessages({
-  initialItems, initialHasMore, threadId, viewportVisible = true, syncingPaused = false, replyDisconnected = false, onSyncStateChange, onHistorySnapshot,
+  initialItems: items, initialHasMore: hasMore, threadId, viewportVisible = true, disconnected, setPage,
 }: CodexThreadMessagesProps) {
-  const [page, setPage] = useState<MessagePage>({ items: initialItems, hasMore: initialHasMore });
-  const { items, hasMore } = page;
   const [loading, setLoading] = useState(false);
   const [historyError, setHistoryError] = useState<string | null>(null);
   const [openProcesses, setOpenProcesses] = useState<Record<string, boolean>>({});
   const [showJump, setShowJump] = useState(false);
   const viewportRef = useRef<HTMLDivElement | null>(null);
-  const currentThread = useRef(threadId);
   const pinned = useRef(true);
   const scrollFrame = useRef<number | null>(null);
   const restore = useRef<{ height: number; top: number } | null>(null);
   const historyRequest = useRef<AbortController | null>(null);
-
-  useEffect(() => {
-    if (currentThread.current !== threadId) {
-      currentThread.current = threadId;
-      pinned.current = true;
-      setPage({ items: initialItems, hasMore: initialHasMore });
-      setOpenProcesses({});
-      setHistoryError(null);
-      return;
-    }
-    setPage(current => mergeMessageWindow(current, { items: initialItems, hasMore: initialHasMore }));
-  }, [initialItems, initialHasMore, threadId]);
-
-  const sync = useThreadSync({ threadId, paused: syncingPaused, onStateChange: onSyncStateChange,
-    onSnapshot: snapshot => {
-      setPage(current => mergeMessageWindow(current, snapshot));
-      onHistorySnapshot?.(snapshot);
-    } });
 
   useEffect(() => () => { historyRequest.current?.abort(); }, [threadId]);
 
@@ -258,7 +249,7 @@ export function CodexThreadMessages({
       {historyError ? <p role="status">{historyError}</p> : null}
       <div className="thread-message-flow">
         {items.map(message => <MessageRow key={message.id} message={message} onMeasure={onMeasure} onToggleProcess={toggleProcess}
-          disconnected={syncingPaused ? replyDisconnected : ['offline', 'reconnecting', 'connecting'].includes(sync.status)}
+          disconnected={disconnected}
           processOpen={openProcesses[message.id] ?? false} />)}
       </div>
     </div>

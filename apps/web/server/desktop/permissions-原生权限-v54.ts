@@ -1,4 +1,5 @@
 import { DesktopFollower } from './native-follower-桌面会话-v54';
+import { SharedDesktopClient, sharedDesktopConfiguration } from './shared-client-共享会话-v229';
 import { readNativeThreadContext } from '../../lib/server/desktop-context-桌面上下文-v49';
 import { describeNativePermissions, nativePermissionUpdate } from '../../lib/permission-policy-权限规则-v55';
 import { saveInactivePermissions } from './permissions-worker-权限进程-v55';
@@ -8,14 +9,39 @@ export function permissionFromSnapshot(snapshot: any) {
 }
 
 export async function readLivePermissions(threadId: string) {
+  return (await readLiveDesktopState(threadId)).permissions;
+}
+
+export async function readLiveDesktopState(threadId: string) {
   let desktop: DesktopFollower | undefined;
+  let reader: SharedDesktopClient | undefined;
   try {
+    const shared = sharedDesktopConfiguration();
+    if (shared) {
+      // The device heartbeat must not call thread/resume or claim a dormant thread.
+      reader = await SharedDesktopClient.connect(shared.url, 1800);
+      const { thread } = await reader.rpc('thread/read', { threadId, includeTurns: false }, false, 2500);
+      if (thread?.id !== threadId) throw new Error('thread_unavailable');
+      const saved = readNativeThreadContext(threadId);
+      return {
+        permissions: saved ? { mode: saved.mode, label: saved.label, approval: saved.approval,
+          sandbox: saved.sandbox, synced: false, source: 'saved' as const } : null,
+        model: typeof thread.model === 'string' ? thread.model : null,
+        reasoningEffort: typeof thread.reasoningEffort === 'string' ? thread.reasoningEffort : null,
+        connected: true,
+      };
+    }
     desktop = await DesktopFollower.connect();
-    if (await desktop.follow(threadId)) return permissionFromSnapshot(desktop.snapshot(threadId));
+    if (await desktop.follow(threadId)) {
+      const snapshot = await desktop.readSnapshot(threadId);
+      const settings = snapshot?.latestThreadSettings ?? snapshot?.currentPermissions;
+      return { permissions: permissionFromSnapshot(snapshot), model: typeof settings?.model === 'string' ? settings.model : null,
+        reasoningEffort: settings?.reasoningEffort ?? settings?.effort ?? null, connected: true };
+    }
   } catch { /* Disk state is displayed explicitly as last saved, never as live confirmation. */ }
-  finally { desktop?.close(); }
+  finally { reader?.close(); desktop?.close(); }
   const saved = readNativeThreadContext(threadId);
-  return saved ? { mode: saved.mode, label: saved.label, approval: saved.approval, sandbox: saved.sandbox, synced: false, source: 'last-known' as const } : null;
+  return { permissions: saved ? { mode: saved.mode, label: saved.label, approval: saved.approval, sandbox: saved.sandbox, synced: false, source: 'last-known' as const } : null, model: null, reasoningEffort: null, connected: false };
 }
 
 async function updateOwnedPermissions(threadId: string, mode: string) {

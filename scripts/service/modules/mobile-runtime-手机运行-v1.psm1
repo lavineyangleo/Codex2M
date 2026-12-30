@@ -23,7 +23,7 @@
 }
 
 function Start-MobileWeb {
-  param([Parameter(Mandatory)]$Runtime, [ValidateRange(1, 65535)][int]$Port = 3000)
+  param([Parameter(Mandatory)]$Runtime, [ValidateRange(1, 65535)][int]$Port = 5659)
   $listener = Get-NetTCPConnection -LocalPort $Port -State Listen -ErrorAction SilentlyContinue
   if (-not $listener) {
     $webRoot = Join-Path $Runtime.ProjectRoot 'apps/web'

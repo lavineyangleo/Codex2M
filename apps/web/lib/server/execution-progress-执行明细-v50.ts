@@ -2,6 +2,8 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import { resolveCodexHome } from '../../../../src/providers/codex/auth_state';
+import { resolveTurnStatus, type LiveTurn } from './turn-state-轮次状态-v264';
+import type { ThreadProgress, ProgressItem } from '../thread-progress-轮次快照-v264';
 
 export function redactCommand(value: unknown): string {
   if (typeof value !== 'string') return '';
@@ -23,13 +25,14 @@ function lineCounts(change: any) {
 }
 
 /** Whitelist tool metadata only. Reasoning and raw tool output are never selected. */
-export function readExecutionProgress(threadId: string) {
+export function readExecutionProgress(threadId: string, live?: LiveTurn, existingDb?: DatabaseSync): ThreadProgress {
   const file = path.join(resolveCodexHome(), 'thread_history_1.sqlite');
-  if (!fs.existsSync(file)) return { available: false, items: [], running: false, checkedAt: Date.now() };
-  const db = new DatabaseSync(file, { readOnly: true });
+  if (!existingDb && !fs.existsSync(file)) return { available: false, status: 'unknown', items: [], running: false, checkedAt: Date.now() };
+  const db = existingDb ?? new DatabaseSync(file, { readOnly: true });
   try {
     const turn = db.prepare('SELECT turn_id, status FROM thread_turns WHERE thread_id = ? ORDER BY rollout_ordinal DESC LIMIT 1').get(threadId) as { turn_id: string; status: string } | undefined;
-    if (!turn) return { available: true, items: [], running: false, checkedAt: Date.now() };
+    if (!turn) return { available: true, status: live ? 'unknown' : 'idle', items: [], running: false, checkedAt: Date.now() };
+    const turnStatus = resolveTurnStatus(turn, live);
     const rows = db.prepare(`SELECT item_id,item_type,completed_at_ms,
       json_extract(item_json,'$.status') AS status,
       json_extract(item_json,'$.command') AS command,
@@ -40,10 +43,10 @@ export function readExecutionProgress(threadId: string) {
       FROM thread_items WHERE thread_id = ? AND turn_id = ?
       AND item_type IN ('commandExecution','fileChange','mcpToolCall','dynamicToolCall','webSearch','imageGeneration')
       ORDER BY rollout_ordinal DESC LIMIT 80`).all(threadId, turn.turn_id) as any[];
-    const items = rows.reverse().map(row => {
+    const items = rows.reverse().map((row): ProgressItem => {
       const status = row.status === 'failed' || row.status === 'declined' || typeof row.exit_code === 'number' && row.exit_code !== 0 ? 'failed'
         : row.completed_at_ms !== null || row.status === 'completed' ? 'completed'
-        : turn.status === 'inProgress' && ['inProgress', 'running', 'pendingApproval'].includes(row.status) ? 'running' : 'recorded';
+        : turnStatus === 'inProgress' && ['inProgress', 'running', 'pendingApproval'].includes(row.status) ? 'running' : 'recorded';
       let changes: any[] = []; try { changes = row.changes ? JSON.parse(row.changes) : []; } catch { /* Leave unavailable details empty. */ }
       const files = changes.slice(0, 80).map(change => ({ name: path.win32.basename(String(change.path || '')), counts: lineCounts(change) }));
       return { id: row.item_id, type: row.item_type, status,
@@ -53,6 +56,6 @@ export function readExecutionProgress(threadId: string) {
         tool: typeof row.tool === 'string' && /^[\w.\/:_-]{1,100}$/.test(row.tool) ? row.tool : '',
         files, exitCode: row.exit_code, durationMs: row.duration_ms };
     });
-    return { available: true, turnId: turn.turn_id, running: turn.status === 'inProgress', items, checkedAt: Date.now(), limit: 80 };
-  } finally { db.close(); }
+    return { available: true, turnId: turn.turn_id, status: turnStatus, running: turnStatus === 'inProgress', items, checkedAt: Date.now(), limit: 80 };
+  } finally { if (!existingDb) db.close(); }
 }

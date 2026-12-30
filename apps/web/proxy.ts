@@ -20,6 +20,8 @@ function isPublicPath(pathname: string) {
     // These two endpoints enforce their own dedicated bearer credential.
     || pathname === '/api/mobile-updates/manifest'
     || pathname === '/api/mobile-updates/apk'
+    // Native transport validates the already-paired session in its own header.
+    || pathname === '/api/local-web'
     || pathname === '/api/auth/setup'
     || pathname === '/api/auth/desktop'
     || pathname.startsWith('/api/auth/login')
@@ -59,6 +61,7 @@ export async function proxy(request: NextRequest) {
   if (!config.enabled) {
     return redirectTo(request, '/login', 307, '?error=config');
   }
+  if ((pathname === '/knowledge-base/read' || /^\/k\/[a-f0-9]{20}$/.test(pathname))) return redirectTo(request, '/login', 307, '?next='+encodeURIComponent(pathname+request.nextUrl.search));
   return redirectTo(request, '/login');
 }
 

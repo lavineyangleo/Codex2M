@@ -1,0 +1,5 @@
+.thread-message-body .sent-attachment-paths-v218 p{font-size:9pt;line-height:1.5;color:#7b8189;overflow-wrap:anywhere;margin:4px 0;font-weight:400;user-select:text}
+.thread-message.user .thread-artifacts{display:flex;flex-wrap:nowrap;overflow-x:auto;gap:8px;max-width:100%;min-width:0}
+.thread-message.user .thread-artifact-image{flex:0 0 112px;width:112px;margin:0;overflow:hidden;border-radius:14px}
+.thread-message.user .thread-artifact-image figcaption{display:none}
+.thread-message.user .thread-artifact-image img{width:112px;height:112px;object-fit:cover}

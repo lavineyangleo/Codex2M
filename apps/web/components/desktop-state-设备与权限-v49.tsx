@@ -2,8 +2,32 @@
 import { useEffect, useRef, useState } from 'react';
 import { UiIcon } from './ui-界面图标-v1';
 type Permission = { mode: string; label: string; approval: string; sandbox: string; synced?: boolean; source?: 'live' | 'saved' | 'last-known' };
+type DeviceInfo = { computerName: string; permissions: Permission | null };
+const checks = new Map<string, { task: Promise<DeviceInfo>; controller: AbortController }>();
+
+function checkDevice(threadId?: string) {
+  const url = '/api/workbench/context' + (threadId ? '?threadId=' + encodeURIComponent(threadId) : '');
+  const current = checks.get(url);
+  if (current && !current.controller.signal.aborted) return current;
+  const controller = new AbortController();
+  const timeout = setTimeout(() => controller.abort(), 8000);
+  const task = fetch(url, { signal: controller.signal, cache: 'no-store' })
+    .then(async response => {
+      if (!response.ok) throw new Error('unavailable');
+      const body = await response.json() as DeviceInfo;
+      if (!body.computerName) throw new Error('invalid_response');
+      return body;
+    }).finally(() => {
+      clearTimeout(timeout);
+      if (checks.get(url)?.controller === controller) checks.delete(url);
+    });
+  const request = { controller, task };
+  checks.set(url, request);
+  return request;
+}
+
 export function DesktopStatus({ threadId, permissionsOnly = false }: { threadId?: string; permissionsOnly?: boolean }) {
-  const [data, setData] = useState<{ computerName: string; permissions: Permission | null } | null>(null);
+  const [data, setData] = useState<DeviceInfo | null>(null);
   const [state, setState] = useState<'pending' | 'green' | 'yellow' | 'red'>('pending');
   const [latency, setLatency] = useState<number | null>(null), [checked, setChecked] = useState<number | null>(null);
   const [origin, setOrigin] = useState('');
@@ -25,30 +49,40 @@ export function DesktopStatus({ threadId, permissionsOnly = false }: { threadId?
   }
   useEffect(() => {
     setOrigin(window.location.origin);
-    let disposed = false, failures = 0, good = 1; let controller: AbortController | null = null;
+    let disposed = false, failures = 0, good = 1;
+    let pending: AbortController | null = null;
     const check = async () => {
-      if (controller || document.hidden || savingRef.current) return;
+      if ((pending && !pending.signal.aborted) || document.hidden || savingRef.current) return;
       const requestGeneration = generation.current;
       if (!navigator.onLine) { setState('red'); return; }
-      controller = new AbortController(); const request = controller;
-      const timeout = setTimeout(() => request.abort(), 8000); const start = performance.now();
+      const start = performance.now();
+      const request = checkDevice(threadId);
+      pending = request.controller;
       try {
-        const response = await fetch('/api/workbench/context' + (threadId ? '?threadId=' + encodeURIComponent(threadId) : ''), { signal: request.signal, cache: 'no-store' });
-        if (!response.ok) throw new Error('unavailable'); const body = await response.json();
-        if (!body.computerName) throw new Error('invalid_response'); if (disposed || requestGeneration !== generation.current) return;
+        const body = await request.task;
+        if (disposed || requestGeneration !== generation.current) return;
         const ms = Math.round(performance.now() - start); failures = 0; good++;
         setData(body); setChecked(Date.now()); setLatency(ms); setState(ms >= 1500 || good < 2 ? 'yellow' : 'green');
-      } catch { if (!disposed) { good = 0; failures++; setState(!navigator.onLine || failures >= 3 ? 'red' : 'yellow'); } }
-      finally { clearTimeout(timeout); controller = null; }
+        if (!permissionsOnly) window.dispatchEvent(new CustomEvent('codex2m-desktop-state-v242', { detail: { threadId, ...body } }));
+      } catch { if (!disposed && generation.current === requestGeneration) { good = 0; failures++; setState(!navigator.onLine || failures >= 3 ? 'red' : 'yellow'); } }
+      finally { if (pending === request.controller) pending = null; }
     };
-    const offline = () => { controller?.abort(); good = 0; setState('red'); };
-    const visibility = () => { if (document.hidden) { controller?.abort(); setState('pending'); } else void check(); };
-    void check(); const timer = setInterval(check, 10000);
-    window.addEventListener('online', check); window.addEventListener('offline', offline); document.addEventListener('visibilitychange', visibility);
-    return () => { disposed = true; clearInterval(timer); controller?.abort(); window.removeEventListener('online', check); window.removeEventListener('offline', offline); document.removeEventListener('visibilitychange', visibility); };
-  }, [threadId]);
+    const onManual = (event: Event) => {
+      const body = (event as CustomEvent).detail;
+      if (!body?.manual || body.threadId !== threadId || savingRef.current || !body.computerName) return;
+      generation.current++;
+      failures = 0; good++;
+      setData(body); setChecked(Date.now()); setLatency(body.latency); setState(body.latency >= 1500 ? 'yellow' : 'green');
+    };
+    const offline = () => { generation.current++; pending?.abort(); good = 0; setState('red'); };
+    const visibility = () => { if (document.hidden) { generation.current++; pending?.abort(); setState('pending'); } else void check(); };
+    void check(); const timer = setInterval(check, 5000);
+    window.addEventListener('codex2m-desktop-state-v242', onManual); window.addEventListener('online', check); window.addEventListener('offline', offline); document.addEventListener('visibilitychange', visibility);
+    return () => { disposed = true; clearInterval(timer); window.removeEventListener('codex2m-desktop-state-v242', onManual); window.removeEventListener('online', check); window.removeEventListener('offline', offline); document.removeEventListener('visibilitychange', visibility); };
+  }, [threadId, permissionsOnly]);
   const label = { pending: '连接中', green: '网络正常', yellow: '网络不稳定', red: '已断线' }[state];
-  const synced = checked && Date.now() - checked < 45000 && (state === 'green' || state === 'yellow');
+  const synced = (data?.permissions?.synced !== false || data?.permissions?.source === 'saved')
+    && checked && Date.now() - checked < 45000 && (state === 'green' || state === 'yellow');
   const permission = data?.permissions;
   return <>
     <button type="button" className={permissionsOnly ? 'chat-permission-button' : 'chat-device-button'} data-state={state}
@@ -58,7 +92,7 @@ export function DesktopStatus({ threadId, permissionsOnly = false }: { threadId?
     </button>
     <dialog ref={dialog} className="workbench-dialog glass-panel-v49" onClick={e => { if (e.target === e.currentTarget) dialog.current?.close(); }}>
       <header><h2>{permissionsOnly ? '权限' : '连接详情'}</h2><button type="button" autoFocus aria-label="关闭" onClick={() => dialog.current?.close()}>×</button></header>
-      {permissionsOnly ? <><p>{threadId ? '与电脑同步，修改后用于下一条消息' : '新聊天跟随电脑默认设置，创建后可在此修改'}</p>{['default-permissions', 'full-access'].map(mode => <button type="button" className="permission-row permission-choice-v54" key={mode}
+      {permissionsOnly ? <><p>{threadId ? '与电脑同步，修改后用于下一条消息' : '新聊天默认完全访问，保留你明确选择的权限'}</p>{['default-permissions', 'full-access'].map(mode => <button type="button" className="permission-row permission-choice-v54" key={mode}
         role="radio" aria-checked={Boolean(synced && permission?.mode === mode)} disabled={saving || !threadId} onClick={() => void selectPermission(mode)}>
         <div><strong>{mode === 'full-access' ? '完全访问' : '请求批准'}</strong><small>{mode === 'full-access' ? '允许访问网络和电脑上的文件' : '敏感操作由电脑端请求批准'}</small></div>
         <span>{synced && permission?.mode === mode ? '✓' : ''}</span></button>)}

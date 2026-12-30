@@ -11,7 +11,7 @@ namespace Codex2M.Desktop {
         readonly TextBox socksLink = new TextBox { UseSystemPasswordChar = true }, socksHost = new TextBox(), socksUser = new TextBox(), socksPassword = new TextBox { UseSystemPasswordChar = true }, socksName = new TextBox();
         readonly NumericUpDown socksPort = Number(1080);
         readonly Label socksHint = new Label { AutoSize = true, ForeColor = Color.FromArgb(90,101,114) };
-        readonly NumericUpDown port = Number(3000), sshPort = Number(22), remotePort = Number(13000);
+        readonly NumericUpDown port = Number(5659), sshPort = Number(22), remotePort = Number(13000);
         readonly TextBox host = new TextBox(), user = new TextBox(), key = new TextBox(), origin = new TextBox(), update = new TextBox(), codex = new TextBox();
         readonly CheckBox tunnel = new CheckBox { Text = "启用 SSH 中转（已有可用连接时不必重复配置）", AutoSize = true };
         static NumericUpDown Number(int value) { return new NumericUpDown { Minimum = 1, Maximum = 65535, Value = value, Width = 110 }; }

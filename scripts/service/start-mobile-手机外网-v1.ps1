@@ -1,4 +1,4 @@
-﻿param([ValidateRange(1, 65535)][int]$Port = 3000, [ValidateSet('auto', 'cloudflare', 'tailscale', 'easytier', 'socks5')][string]$Transport = 'auto')
+﻿param([ValidateRange(1, 65535)][int]$Port = 5659, [ValidateSet('auto', 'cloudflare', 'tailscale', 'easytier', 'socks5')][string]$Transport = 'auto')
 $ErrorActionPreference = 'Stop'
 Import-Module (Join-Path $PSScriptRoot 'modules/mobile-runtime-手机运行-v1.psm1') -Force
 $runtime = Get-MobileRuntime

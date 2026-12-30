@@ -6,7 +6,7 @@ import { UiIcon } from './ui-界面图标-v1';
 
 const syncLabels: Record<ThreadSyncStatus, string> = {
   connecting: '正在连接本机消息', synced: '已与本机记录同步', sending: '正在发送并同步',
-  paused: '返回页面时继续同步', offline: '网络已断开，恢复后自动同步', reconnecting: '同步暂时中断，正在重新连接',
+  unknown: '已同步消息，任务状态待确认', paused: '返回页面时继续同步', offline: '网络已断开，恢复后自动同步', reconnecting: '同步暂时中断，正在重新连接',
 };
 
 export function ThreadConnectionState({ state, onDetails }: { state: ThreadSyncState; onDetails: () => void }) {

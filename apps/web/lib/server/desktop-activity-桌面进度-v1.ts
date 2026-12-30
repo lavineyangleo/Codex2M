@@ -2,10 +2,11 @@ import { DatabaseSync } from 'node:sqlite';
 import path from 'node:path';
 import fs from 'node:fs';
 import { resolveCodexHome } from '../../../../src/providers/codex/auth_state';
+import { resolveTurnStatus, type LiveTurn } from './turn-state-轮次状态-v264';
 import { safeToolName, toolActivityLabel, type ThreadActivity } from '../thread-activity-处理状态-v1';
 
 /** Desktop history may persist tools only after completion. Never label those tools as running. */
-export function readDesktopActivity(threadId: string, existingDb?: DatabaseSync): { turnId: string; activity: ThreadActivity } | null {
+export function readDesktopActivity(threadId: string, existingDb?: DatabaseSync, live?: LiveTurn): { turnId: string; activity: ThreadActivity } | null {
   let db = existingDb;
   try {
     if (!db) {
@@ -16,7 +17,7 @@ export function readDesktopActivity(threadId: string, existingDb?: DatabaseSync)
     const turn = db.prepare(`SELECT turn_id, status, started_at FROM thread_turns
       WHERE thread_id = ? ORDER BY rollout_ordinal DESC LIMIT 1`).get(threadId) as
       { turn_id: string; status: string; started_at: number | null } | undefined;
-    if (!turn || turn.status !== 'inProgress') return null;
+    if (!turn || resolveTurnStatus(turn, live) !== 'inProgress') return null;
     const startedAt = turn.started_at ? new Date(turn.started_at * 1000).toISOString() : null;
     const activity: ThreadActivity = { kind: 'working', label: '正在处理', startedAt };
     // Extract only metadata in SQLite, not large outputs or private reasoning content.

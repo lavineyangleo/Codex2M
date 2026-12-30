@@ -26,13 +26,14 @@ export default async function LoginPage({
 }) {
   const setup = needsOwnerSetup();
   const params = await searchParams;
+  const next = typeof params.next === 'string' && (params.next.startsWith('/knowledge-base/read?') || /^\/k\/[a-f0-9]{20}$/.test(params.next)) ? params.next : '/sessions';
   const config = getWebAuthConfig();
   const cookieStore = await cookies();
   const sessionCookie = cookieStore.get(config.cookieName)?.value;
   const authenticated = await isAuthenticatedCookie(sessionCookie);
 
   if (authenticated) {
-    redirect('/sessions');
+    redirect(next);
   }
 
   const errorValue = params.error;
@@ -62,7 +63,7 @@ export default async function LoginPage({
           </div>
         ) : null}
 
-        {setup ? <OwnerSetup /> : <LoginForm disabled={!config.enabled} />}
+        {setup ? <OwnerSetup /> : <LoginForm disabled={!config.enabled} next={next} />}
 
         <div className="auth-hint">
           <p>手机也可以使用电脑提供的二维码或连接码配对。</p>

@@ -1,7 +1,7 @@
 import type { ReactNode } from 'react';
 import { CodexWorkspaceProvider } from '@/components/codex-workspace-context';
-import { listWebCodexThreads } from '@/lib/server/queries';
-import { readDesktopState } from '@/lib/server/desktop-桌面状态-v1';
+import { getInitialCodexDirectory } from '@/lib/server/workspace-首屏目录-v265';
+import { directoryVersion } from '@/lib/server/directory-目录版本-v265';
 
 export const dynamic = 'force-dynamic';
 
@@ -10,10 +10,11 @@ export default async function SessionsLayout({
 }: {
   children: ReactNode;
 }) {
-  const initialThreads = await listWebCodexThreads();
+  const { threads, projects } = await getInitialCodexDirectory();
 
   return (
-    <CodexWorkspaceProvider initialThreads={initialThreads} initialProjects={readDesktopState()?.projects ?? []}>
+    <CodexWorkspaceProvider initialThreads={threads} initialProjects={projects}
+      initialDirectoryVersion={directoryVersion(threads, projects)}>
       {children}
     </CodexWorkspaceProvider>
   );

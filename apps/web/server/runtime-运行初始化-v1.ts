@@ -6,6 +6,7 @@ import { OpenAINativeProviderPlugin } from '../../../src/providers/openai_native
 import { OpenAICompatibleProviderPlugin } from '../../../src/providers/openai_compatible/plugin.ts';
 import { CodexAccountManager } from '../../../src/providers/codex/account_manager.ts';
 import { CodexGoalManager } from '../../../src/providers/codex/goal_state.ts';
+import { DEFAULT_WEB_MODEL } from '../lib/model-preferences-模型偏好-v1';
 
 /** All web entrypoints can run without a prior WeChat/CLI bootstrap. */
 export function createWebRuntime({ repoRoot, stateDir }: { repoRoot: string; stateDir: string }) {
@@ -14,6 +15,16 @@ export function createWebRuntime({ repoRoot, stateDir }: { repoRoot: string; sta
   // Only seed missing profiles. Persisted provider choices/settings remain authoritative.
   for (const profile of configured.profiles) {
     if (!repositories.providerProfiles.getById(profile.id)) repositories.providerProfiles.save(profile);
+  }
+  // A missing native default must not silently select the provider's first model.
+  // Explicit profile defaults and individual session selections remain authoritative.
+  for (const profile of repositories.providerProfiles.list()) {
+    if (profile.providerKind === 'openai-native' && !String(profile.config?.defaultModel ?? '').trim()) {
+      repositories.providerProfiles.save({
+        ...profile,
+        config: { ...profile.config, defaultModel: DEFAULT_WEB_MODEL },
+      });
+    }
   }
   return createCodexBridgeRuntime({
     providerPlugins: [new OpenAINativeProviderPlugin(), new OpenAICompatibleProviderPlugin()],

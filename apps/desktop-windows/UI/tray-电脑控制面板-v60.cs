@@ -65,6 +65,8 @@ namespace Codex2M.Desktop {
             var moreMenu = new ToolStripMenuItem("更多");
             settingsMenu.Items.Add(moreMenu);
             moreMenu.DropDownItems.Add("启动服务", null, (s,e) => Run(async () => { await host.StartWeb(); await host.TickTunnel(); }));
+            moreMenu.DropDownItems.Add("修复 Codex 连接", null, (s,e) => RepairSharedConnection(false));
+            moreMenu.DropDownItems.Add("恢复普通 Codex 连接", null, (s,e) => RepairSharedConnection(true));
             var stopItem = moreMenu.DropDownItems.Add("停止自有服务", null, (s,e) => { host.StopWeb(); ClearQr("服务已停止"); RefreshStatus(); });
             moreMenu.DropDownItems.Add("连接诊断", null, (s,e) => MessageBox.Show(this, webStatus.Text + "\n" + tunnelStatus.Text + "\n" + codexStatus.Text + "\n" + host.LastError, "连接诊断"));
             moreMenu.DropDownItems.Add("查看日志", null, (s,e) => Process.Start("explorer.exe", LocalStore.Quote(LocalStore.Root)));
@@ -80,7 +82,7 @@ namespace Codex2M.Desktop {
             tray = new NotifyIcon { Icon = Icon, Text = "Codex2M · 电脑服务", Visible = true, ContextMenuStrip = menu };
             tray.DoubleClick += (s,e) => Reveal();
             timer.Tick += (s,e) => RefreshStatus(); timer.Start();
-            Shown += (s,e) => { if (background) Hide(); Run(async () => { await host.StartWeb(); if (!background && !OwnerConfigured()) OpenSetup(); await host.TickTunnel(); if (OwnerConfigured()) GenerateQr(); }); };
+            Shown += (s,e) => { if (background) Hide(); Run(async () => { await host.StartWeb(); if (!background && !OwnerConfigured()) OpenSetup(); await host.TickTunnel(); if (OwnerConfigured()) GenerateQr(); await SharedConnection.RestoreOnStart(); }); };
             FormClosing += (s,e) => { if (!exiting && e.CloseReason == CloseReason.UserClosing) { e.Cancel = true; Hide(); tray.ShowBalloonTip(2500, "Codex2M", "已在托盘继续运行。右键托盘图标可退出。", ToolTipIcon.Info); } };
             FormClosed += (s,e) => { if (!exiting) { exiting = true; timer.Stop(); host.Dispose(); tray.Visible = false; tray.Dispose(); } };
         }
@@ -95,6 +97,10 @@ namespace Codex2M.Desktop {
             try { detail.Text = "正在处理…"; await operation(); } catch (Exception e) { if (!exiting) Error(e); }
             finally { changing = false; RefreshStatus(); }
         }
+        void RepairSharedConnection(bool rollback) {
+            if (MessageBox.Show(this,"需要重启原生 Codex，正在运行的任务会中断。请先保存工作。现在继续吗？", "Codex 连接",MessageBoxButtons.YesNo,MessageBoxIcon.Question)!=DialogResult.Yes) return;
+            Run(async () => { string result=await SharedConnection.Connect(true,rollback); MessageBox.Show(this,result,"Codex 连接"); });
+        }
         async void RefreshStatus() {
             if (polling || exiting) return; polling = true;
             try {
@@ -102,9 +108,10 @@ namespace Codex2M.Desktop {
                 webStatus.Text = ready ? "● 电脑服务已就绪" : "● 电脑服务未启动";
                 webStatus.ForeColor = ready ? Color.FromArgb(31,132,87) : Color.FromArgb(136,99,53);
                 await host.TickTunnel(); if (exiting) return;
+                  await SharedConnection.Maintain(); if (exiting) return;
                 if(pairingId != null && !generating && host.ConnectionReady && pairingOrigin != host.ConnectionOrigin) { ClearQr("连接地址已更新，正在刷新…"); initialQr=true; }
                 if(initialQr && !generating && !changing && host.ConnectionReady && OwnerConfigured()) GenerateQr();
-                tunnelStatus.Text = !host.Config.TunnelEnabled ? (host.ConnectionReady ? "自动公网入口已就绪" : "自动公网连接中") : "中转连接：" + (host.OwnsTunnel ? "SSH 进程运行，请用手机确认可达" : host.Config.TunnelEnabled ? "等待连接 / 自动重试" : "未启用；可使用已有连接");
+                tunnelStatus.Text = !host.Config.TunnelEnabled ? (host.ConnectionReady ? "自动公网入口已就绪" : "自动公网连接中") : "中转连接：" + (host.ConnectionReady ? "TCP 转发已验证" : host.Config.TunnelEnabled ? "等待连接 / 自动重试" : "未启用；可使用已有连接");
                 codexStatus.Text = "Codex 桌面：" + (String.IsNullOrEmpty(host.FindCodex()) ? "请打开并登录，或在设置指定程序路径" : "已找到可执行程序");
                 stop.Enabled = host.OwnsWeb || host.OwnsTunnel;
                 detail.Text = !String.IsNullOrEmpty(pairingError) ? pairingError : String.IsNullOrEmpty(host.LastError) ? "关闭窗口后仍在托盘运行" : "连接异常 · 请打开设置查看连接诊断";

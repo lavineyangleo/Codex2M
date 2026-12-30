@@ -52,7 +52,9 @@ export function resolveCodexHome(env: NodeJS.ProcessEnv = process.env): string {
   if (configured) {
     return path.resolve(configured);
   }
-  return path.join(os.homedir(), '.codex');
+  // Account data belongs to the running user, never the standalone build.
+  const home = process.platform === 'win32' ? process.env.USERPROFILE : process.env.HOME;
+  return path.join(home || os.userInfo().homedir, '.codex');
 }
 
 export function resolveCodexAuthPath(env: NodeJS.ProcessEnv = process.env): string {

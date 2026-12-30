@@ -1,4 +1,5 @@
 @import "./styles/composer-loading-输入框预加载-v86.css";
+@import "./styles/image-preview-图片详情-v112.css";
 :root {
   color-scheme: dark;
   --bg: #0b1220;
@@ -2175,3 +2176,9 @@ pre {
   }
 
 }
+
+/* v240: Recent conversations share the existing sidebar theme. */
+.sidebar-recent-entry-v240 { width:100%; min-height:52px; text-align:left; }
+.sidebar-recent-copy-v240 { display:flex; flex:1; min-width:0; flex-direction:column; gap:3px; }
+.sidebar-recent-copy-v240 > span,.sidebar-recent-copy-v240 > small { overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+.sidebar-recent-copy-v240 > small { font-size:12px; font-weight:400; opacity:.65; }

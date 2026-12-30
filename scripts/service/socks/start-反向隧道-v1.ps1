@@ -3,6 +3,10 @@ $ErrorActionPreference = 'Stop'
 $root = [IO.Path]::GetFullPath((Join-Path $PSScriptRoot '../../..'))
 $state = Join-Path $root '.codexbridge/network/socks5'
 $settingsPath = Join-Path $state 'private-v1.json'
+if ((Get-Content -LiteralPath $settingsPath -Raw -Encoding UTF8 | ConvertFrom-Json).desktopManaged) {
+  Write-Output 'Tunnel is managed by Codex2M desktop.'
+  return
+}
 if (-not $Supervise) {
   $process = Start-Process -FilePath (Join-Path $PSHOME 'powershell.exe') -ArgumentList @('-NoLogo','-NoProfile','-NonInteractive','-ExecutionPolicy','Bypass','-WindowStyle','Hidden','-File',('"' + $PSCommandPath + '"'),'-Supervise') -WorkingDirectory $root -WindowStyle Hidden -PassThru
   Write-Output "SOCKS reverse tunnel supervisor launched: $($process.Id)"

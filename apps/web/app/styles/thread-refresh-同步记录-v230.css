@@ -1,0 +1,11 @@
+.thread-refresh-v230 { position:relative; flex:0 0 44px; }
+.workspace-thread-topbar .thread-refresh-button-v230 { width:44px; height:44px; }
+.thread-refresh-button-v230:disabled { cursor:default; opacity:.6; }
+.thread-refresh-button-v230:focus-visible { outline:2px solid var(--g-muted); outline-offset:3px; }
+.thread-refresh-button-v230 .is-syncing { animation:thread-refresh-spin-v230 1s linear infinite; }
+.thread-refresh-notice-v230 { display:none; position:absolute; top:calc(100% + 10px); right:0; width:max-content; max-width:min(280px,calc(100vw - 32px)); padding:10px 14px; border:1px solid var(--g-edge); border-radius:14px; background:var(--g-panel); color:var(--g-ink); backdrop-filter:blur(18px); box-shadow:0 6px 24px #203b4a14; font-size:13px; line-height:1.5; pointer-events:none; z-index:20; }
+.thread-refresh-notice-v230.is-visible { display:block; }
+.thread-refresh-notice-v230.is-error { color:var(--danger,#a94848); }
+@keyframes thread-refresh-spin-v230 { to { transform:rotate(360deg); } }
+@media(prefers-reduced-motion:reduce) { .thread-refresh-button-v230 .is-syncing { animation:none; } }
+@media(max-width:480px) { .workspace-thread-topbar-actions .chat-device-button { max-width:132px; } .workspace-thread-topbar-actions .chat-device-button>span:first-of-type { min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; } }

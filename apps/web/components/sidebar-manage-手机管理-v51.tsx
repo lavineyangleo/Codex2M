@@ -3,6 +3,7 @@ import { useEffect, useRef, useState } from 'react';
 import type { DesktopProject } from '@/lib/server/desktop-桌面状态-v1';
 import type { WebCodexThreadSummary } from '@/lib/server/queries';
 import { UiIcon } from './ui-界面图标-v1';
+import { ThreadForkDialog } from './thread-fork-分支选择-v226';
 
 type Target = { kind: 'thread'; thread: WebCodexThreadSummary } | { kind: 'project'; project: DesktopProject };
 type Stage = 'menu' | 'rename' | 'delete' | 'create-project' | 'create-thread';
@@ -13,6 +14,8 @@ export function useSidebarManagement(projects: DesktopProject[], refresh: () => 
   const [cwd, setCwd] = useState('');
   const [newDirectory, setNewDirectory] = useState(true);
   const [busy, setBusy] = useState(false);
+  const applying = useRef(false);
+  const [forkThreadId, setForkThreadId] = useState<string | null>(null);
   const [error, setError] = useState('');
   const [notice, setNotice] = useState('');
   const [copyValue, setCopyValue] = useState('');
@@ -21,18 +24,21 @@ export function useSidebarManagement(projects: DesktopProject[], refresh: () => 
   function close() { if (!busy) { setStage(null); setTarget(null); setError(''); setCopyValue(''); } }
   function open(item: Target) { setTarget(item); setStage('menu'); setError(''); setCopyValue(''); setName(item.kind === 'thread' ? item.thread.title : item.project.name); }
   async function apply(body: object) {
-    if (busy) return;
+    if (applying.current) return;
+    applying.current = true;
     setBusy(true); setError('');
     try {
       const response = await fetch('/api/workbench/manage', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
       const result = await response.json();
       if (!response.ok || !result.ok) throw new Error(result.error || '电脑未确认操作');
-      await refresh(); setStage(null); setTarget(null);
-      setNotice(result.desktopSync?.status === 'confirmed' ? '已同步 Codex 原生桌面' : '网页已保存；此项尚未同步原生桌面');
-      if (result.threadId && (body as { action: string }).action === 'thread-create') navigate(`/sessions/codex/${result.threadId}`);
+      const action = (body as { action: string }).action;
+      // A refresh failure must not turn a confirmed creation into a failed mutation.
+      await refresh().catch(() => {}); setStage(null); setTarget(null);
+      setNotice(result.message || (result.desktopSync?.status === 'confirmed' ? '已同步 Codex 原生桌面' : '网页已保存；此项尚未同步原生桌面'));
+      if (result.threadId && ['thread-create', 'thread-fork'].includes(action)) navigate(`/sessions/codex/${result.threadId}`);
       if ((body as { action: string }).action === 'thread-delete' && location.pathname.endsWith('/' + result.threadId)) navigate('/sessions');
     } catch (e) { setError(e instanceof Error ? e.message : '同步失败，请重试'); await refresh().catch(() => {}); }
-    finally { setBusy(false); }
+    finally { applying.current = false; setBusy(false); }
   }
   async function copy(value: string) {
     try {
@@ -58,13 +64,16 @@ export function useSidebarManagement(projects: DesktopProject[], refresh: () => 
     if (stage === 'create-thread' && target.kind === 'project') void apply({ action: 'thread-create', projectId: target.project.id, name });
   }
   const panel = <>
+    {forkThreadId && <ThreadForkDialog open threadId={forkThreadId} onClose={() => setForkThreadId(null)}
+      onCreated={async id => { await refresh().catch(() => {}); navigate(`/sessions/codex/${id}`); }} />}
     {notice && <div className="sidebar-sync-toast" role="status">{notice}</div>}
     <dialog className="sidebar-manage-dialog" ref={dialog} aria-labelledby="manage-title" onCancel={e => { if (busy) e.preventDefault(); else close(); }} onClick={e => { if (e.target === dialog.current) close(); }}>
       <form onSubmit={e => { e.preventDefault(); submit(); }}>
         <header><h2 id="manage-title">{stage === 'menu' ? title : stage === 'rename' ? '重命名' : stage === 'delete' ? (target?.kind === 'thread' ? '删除会话？' : '移除项目文件夹？') : stage === 'create-project' ? '新建项目文件夹' : '新建项目 / 会话'}</h2><button type="button" aria-label="关闭操作菜单" onClick={close} disabled={busy}><UiIcon name="close" /></button></header>
-        {stage === 'menu' && target && <div className="sidebar-manage-menu">
+        {stage === 'menu' && target && <fieldset className="sidebar-manage-menu" disabled={busy} style={{ border: 0, padding: 0, margin: 0, minWidth: 0 }}>
           {target.kind === 'thread' ? <>
             <button type="button" onClick={() => { close(); navigate(target.thread.href); }}><UiIcon name="chevron" />打开聊天</button>
+            <button type="button" onClick={() => { setForkThreadId(target.thread.threadId); close(); }}><UiIcon name="branch" />分支 / Fork</button>
           </> : <button type="button" onClick={() => createThread(target.project)}><UiIcon name="edit" />新建项目 / 会话</button>}
           <button type="button" onClick={() => setStage('rename')}><UiIcon name="edit" />重命名</button>
           <button type="button" onClick={() => void copy(target.kind === 'thread' ? target.thread.threadId : target.project.nativeId || target.project.id)}><UiIcon name="copy" />复制 Codex ID</button>
@@ -74,7 +83,8 @@ export function useSidebarManagement(projects: DesktopProject[], refresh: () => 
           </>}
           <button type="button" disabled={!(target.kind === 'thread' ? target.thread.cwd : target.project.cwd)} onClick={() => void copy((target.kind === 'thread' ? target.thread.cwd : target.project.cwd) || '')}><UiIcon name="folder" />复制工作目录</button>
           <button className="danger" type="button" onClick={() => setStage('delete')}><UiIcon name="trash" />{target.kind === 'thread' ? '删除会话' : '移除项目文件夹'}</button>
-        </div>}
+        </fieldset>}
+        {busy && stage === 'menu' && <p role="status" aria-live="polite">正在创建分支，请稍候…</p>}
         {(stage === 'rename' || stage === 'create-project' || stage === 'create-thread') && <label>名称<input autoFocus value={name} maxLength={100} required onChange={e => setName(e.target.value)} placeholder={stage === 'create-thread' ? '输入会话名称' : '输入项目名称'} /></label>}
         {stage === 'create-project' && <>
           <label>电脑目录<input value={cwd} onChange={e => setCwd(e.target.value)} required list="desktop-project-roots" placeholder="电脑上的绝对路径" /><datalist id="desktop-project-roots">{projects.filter(p => p.cwd).map(p => <option key={p.id} value={p.cwd!}>{p.name}</option>)}</datalist></label>

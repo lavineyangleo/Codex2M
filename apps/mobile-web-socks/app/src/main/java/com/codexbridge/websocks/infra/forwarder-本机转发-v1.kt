@@ -1,6 +1,7 @@
 package com.codexbridge.websocks.infra
 
 import com.codexbridge.websocks.core.TunnelProfile
+import com.codexbridge.websocks.core.LocalWebTarget
 import java.io.ByteArrayOutputStream
 import java.io.Closeable
 import java.io.IOException
@@ -29,6 +30,15 @@ class LoopbackForwarder(profile: TunnelProfile) : Closeable {
     val bytesUp = AtomicLong()
     val bytesDown = AtomicLong()
     val connections = AtomicLong()
+    private val localPreviews = ConcurrentHashMap<String, String>()
+
+    fun allowLocalPreview(url: String, session: String) {
+        val uri = URI(url)
+        require(LocalWebTarget.accepts(uri) && session.isNotBlank() && session.none { it == '\r' || it == '\n' })
+        localPreviews[LocalWebTarget.origin(uri)] = session
+    }
+
+    fun closeLocalPreview(url: String) { localPreviews.remove(LocalWebTarget.origin(URI(url))) }
 
     init {
         Thread({
@@ -58,22 +68,34 @@ class LoopbackForwarder(profile: TunnelProfile) : Closeable {
             val uri = URI(if (connect) "https://${first[1]}/" else first[1])
             val host = uri.host ?: throw IOException("请求缺少目标主机")
             val targetPort = if (uri.port != -1) uri.port else if (uri.scheme in listOf("https", "wss")) 443 else 80
-            require(uri.rawUserInfo == null && profile.allows(host, targetPort))
-            require(if (connect) profile.target.scheme == "https" else uri.scheme in listOf("http", "ws") && profile.target.scheme == "http")
+            val previewSession = if (!connect && LocalWebTarget.accepts(uri)) localPreviews[LocalWebTarget.origin(uri)] else null
+            val preview = previewSession != null
+            require(uri.rawUserInfo == null && (preview || profile.allows(host, targetPort)))
+            require(preview || if (connect) profile.target.scheme == "https" else uri.scheme in listOf("http", "ws") && profile.target.scheme == "http")
+            require(!preview || lines.none { it.startsWith("Upgrade:", true) })
             upstream = Socket()
             sockets.add(upstream)
             if (closed) throw IOException("隧道已停止")
-            SocksConnector.connect(upstream, profile, TunnelProfile.normalizeHost(host), targetPort)
+            SocksConnector.connect(upstream, profile, if (preview) profile.targetHost else TunnelProfile.normalizeHost(host), if (preview) profile.targetPort else targetPort)
+            if (preview && profile.target.scheme == "https") {
+                val tls = (javax.net.ssl.SSLSocketFactory.getDefault() as javax.net.ssl.SSLSocketFactory)
+                    .createSocket(upstream, profile.targetHost, profile.targetPort, true) as javax.net.ssl.SSLSocket
+                tls.sslParameters = tls.sslParameters.apply { endpointIdentificationAlgorithm = "HTTPS" }
+                sockets.remove(upstream); sockets.add(tls); upstream = tls
+                tls.startHandshake()
+            }
             connections.incrementAndGet()
             if (connect) {
                 client.getOutputStream().write("HTTP/1.1 200 Connection Established\r\n\r\n".toByteArray(Charsets.US_ASCII))
             } else {
-                val requestPath = (uri.rawPath.takeUnless { it.isNullOrEmpty() } ?: "/") + (uri.rawQuery?.let { "?$it" } ?: "")
+                val requestPath = if (preview) "/api/local-web" else (uri.rawPath.takeUnless { it.isNullOrEmpty() } ?: "/") + (uri.rawQuery?.let { "?$it" } ?: "")
                 val upgrade = lines.any { it.startsWith("Upgrade:", true) }
                 val headers = lines.drop(1).filter { it.isNotEmpty() &&
-                    !it.startsWith("Proxy-", true) && !it.startsWith("Host:", true) && !it.startsWith("Connection:", true) }
-                val authority = (if (host.contains(':') && !host.startsWith('[')) "[$host]" else host) + ":$targetPort"
+                    !it.startsWith("X-Codex-Local-", true) && !it.startsWith("Proxy-", true) && !it.startsWith("Host:", true) && !it.startsWith("Connection:", true) }
+                val routeHost = if (preview) profile.targetHost else host
+                val authority = (if (routeHost.contains(':') && !routeHost.startsWith('[')) "[$routeHost]" else routeHost) + ":${if (preview) profile.targetPort else targetPort}"
                 val rewritten = "$method $requestPath HTTP/1.1\r\nHost: $authority\r\n" +
+                    (if (preview) "X-Codex-Local-Url: ${uri.toASCIIString()}\r\nX-Codex-Local-Session: $previewSession\r\n" else "") +
                     headers.joinToString("\r\n", postfix = if (headers.isEmpty()) "" else "\r\n") +
                     "Connection: ${if (upgrade) "Upgrade" else "close"}\r\n\r\n"
                 upstream.getOutputStream().write(rewritten.toByteArray(Charsets.ISO_8859_1))
@@ -125,6 +147,7 @@ class LoopbackForwarder(profile: TunnelProfile) : Closeable {
         runCatching { server.close() }
         sockets.forEach { runCatching { it.close() } }
         sockets.clear()
+        localPreviews.clear()
         pool.shutdownNow()
     }
 }

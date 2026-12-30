@@ -23,6 +23,7 @@ class PairingHome(
     private val defaultUrl: String,
     private val selected: (String?) -> Unit,
     private val scan: () -> Unit,
+    private val imageScan: () -> Unit,
     private val pair: (String, String) -> Unit,
     private val open: () -> Unit,
     private val settings: () -> Unit,
@@ -62,7 +63,12 @@ class PairingHome(
             card.addView(selector)
         }
         updateStatus(); card.addView(status); content.addView(card)
-        content.addView(glass.button("扫描电脑二维码", true, scan))
+        val scanners = LinearLayout(activity).apply { orientation = LinearLayout.HORIZONTAL }
+        scanners.addView(glass.button("相机扫码", true, scan),
+            LinearLayout.LayoutParams(0, -1, 1f).apply { marginEnd = dp(5) })
+        scanners.addView(glass.button("图片扫码", action = imageScan),
+            LinearLayout.LayoutParams(0, -1, 1f).apply { marginStart = dp(5) })
+        content.addView(scanners, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(12); bottomMargin = dp(2) })
         content.addView(glass.button("输入配对码") { codeDialog(current?.webUrl ?: defaultUrl) })
         if (profiles.isNotEmpty()) content.addView(glass.button("继续聊天", action = open))
         content.addView(text("在电脑端打开「连接手机」，即可生成二维码或设置配对码。", 12f).apply { setPadding(dp(4), dp(20), dp(4), dp(20)) })

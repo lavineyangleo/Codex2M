@@ -17,7 +17,7 @@ export async function POST(request: Request) {
     const result = await new Promise<any>((resolve, reject) => {
       const child = spawn(process.execPath, ['--import', 'tsx', path.join(process.cwd(), 'server/sidebar-actions-电脑管理-v51.ts')], { cwd: process.cwd(), env: process.env, windowsHide: true, stdio: ['pipe', 'pipe', 'pipe'] });
       let output = ''; let settled = false;
-      const timer = setTimeout(() => { settled = true; child.kill(); reject(new Error('电脑响应超时，请刷新列表确认操作结果后再重试')); }, 65000);
+      const timer = setTimeout(() => { settled = true; child.kill(); reject(new Error('电脑响应超时，请刷新列表确认操作结果后再重试')); }, input.action === 'thread-fork' ? 180000 : 65000);
       child.stdout.setEncoding('utf8');
       child.stdout.on('data', chunk => { output += chunk; if (output.length > 1024 * 1024) child.kill(); });
       child.stderr.resume();

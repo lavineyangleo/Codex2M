@@ -13,9 +13,3 @@ button.addEventListener('click', async () => {
     status.textContent = '已选中，请手动复制';
   }
 });
-// Standalone local preview keeps the workbench linked to the running application.
-if (location.hostname === '127.0.0.1' && location.port === '41748') {
-  document.querySelectorAll('a[href="/app"]').forEach(link => {
-    link.href = 'http://127.0.0.1:3000/app';
-  });
-}

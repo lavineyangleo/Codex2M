@@ -6,8 +6,8 @@ android {
         applicationId = "com.codexbridge.websocks"
         minSdk = 26
         targetSdk = 34
-        versionCode = 12
-        val productVersion = System.getenv("CODEX2M_PRODUCT_VERSION") ?: "1.0.1"
+        versionCode = 22
+        val productVersion = System.getenv("CODEX2M_PRODUCT_VERSION") ?: "1.0.5"
         require(Regex("[0-9]+\\.[0-9]+\\.[0-9]+").matches(productVersion))
         versionName = productVersion
         buildConfigField("String", "PRODUCT_VERSION", "\"$productVersion\"")

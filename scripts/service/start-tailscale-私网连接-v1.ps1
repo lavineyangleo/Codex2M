@@ -1,4 +1,4 @@
-﻿param([ValidateRange(1, 65535)][int]$Port = 3000)
+﻿param([ValidateRange(1, 65535)][int]$Port = 5659)
 $ErrorActionPreference = 'Stop'
 Import-Module (Join-Path $PSScriptRoot 'modules/mobile-runtime-手机运行-v1.psm1') -Force
 $runtime = Get-MobileRuntime

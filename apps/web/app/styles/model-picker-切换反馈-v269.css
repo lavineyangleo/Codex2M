@@ -1,0 +1,28 @@
+/* Keep the glass shell anchored while the two levels slide in opposite directions. */
+.model-picker-popover:has(.picker-transition-v269) { overflow-x: hidden; }
+.model-picker-popover .model-picker-option[aria-busy="true"] {
+  opacity: 1;
+  background: #3298ff20;
+}
+.model-picker-option[aria-checked="true"] { font-weight: 600; }
+@media (prefers-reduced-motion: no-preference) {
+  .picker-transition-v269 {
+    --from: translateY(5px);
+    animation: picker-enter-v269 210ms cubic-bezier(.2,.75,.25,1);
+  }
+  .picker-transition-v269[data-motion="forward"] { --from: translateX(26px); }
+  .picker-transition-v269:is([data-motion="back"], [data-motion="selected"]) { --from: translateX(-26px); }
+  .picker-transition-v269[data-motion="selected"] .model-picker-model-link {
+    animation: picker-confirm-v269 740ms ease-out;
+  }
+  .model-picker-trigger > svg { transition: transform 160ms ease; }
+  .model-picker-trigger[aria-expanded="true"] > svg { transform: rotate(180deg); }
+}
+@keyframes picker-enter-v269 {
+  from { opacity: .2; transform: var(--from); }
+  to { opacity: 1; transform: none; }
+}
+@keyframes picker-confirm-v269 {
+  0%, 35% { background-color: #3298ff32; }
+  100% { background-color: transparent; }
+}

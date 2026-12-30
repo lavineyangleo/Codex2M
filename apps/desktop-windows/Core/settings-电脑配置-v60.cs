@@ -19,7 +19,7 @@ namespace Codex2M.Desktop {
         public bool AutomaticPublicConnection { get; set; }
         public string CodexExecutable { get; set; }
         public Settings() {
-            AutomaticPublicConnection = true; Port = 3000; SshPort = 22; RemotePort = 13000;
+            AutomaticPublicConnection = true; Port = 5659; SshPort = 22; RemotePort = 13000;
             RuntimeStateRoot = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), ".codexbridge");
             UpdateSource = ""; SshHost = ""; SshUser = ""; PrivateKey = ""; MobileOrigin = ""; CodexExecutable = "";
         }
@@ -30,8 +30,8 @@ namespace Codex2M.Desktop {
         public string Secret { get; set; }
     }
     public static class LocalStore {
-        public const int Build = 101;
-        public const string Version = "1.0.1";
+        public const int Build = 234;
+        public const string Version = "1.0.5";
         public static readonly string Root = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Codex2M", "state");
         public static readonly JavaScriptSerializer Json = new JavaScriptSerializer { MaxJsonLength = 16 * 1024 * 1024 };
         public static Settings Load() {

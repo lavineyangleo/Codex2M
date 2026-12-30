@@ -5,8 +5,9 @@ import { callNativeDesktop } from '../../server/desktop/native-pipe-原生桌面
 import { DesktopFollower } from '../../server/desktop/native-follower-桌面会话-v54';
 import type { WebCodexThreadSummary } from './queries';
 import type { ProjectActivity } from '../project-activity-项目运行-v56';
+import { readSharedTurns, resolveTurnStatus } from './turn-state-轮次状态-v264';
 
-type RuntimeSnapshot = { checkedAt: number; running: Set<string>; unknown: Set<string> };
+type RuntimeSnapshot = { checkedAt: number; running: Set<string>; unknown: Set<string>; verified?: Set<string> };
 let cached: RuntimeSnapshot | null = null;
 let pending: Promise<RuntimeSnapshot | null> | null = null;
 
@@ -16,10 +17,24 @@ async function readRuntime(): Promise<RuntimeSnapshot | null> {
   try {
     db = new DatabaseSync(path.join(resolveCodexHome(), 'thread_history_1.sqlite'), { readOnly: true });
     // Only the latest turn can be active; interrupted historical turns are not tasks.
-    const candidates = db.prepare(`SELECT thread_id FROM thread_turns t WHERE status = 'inProgress'
+    const candidates = db.prepare(`SELECT thread_id, turn_id, status FROM thread_turns t WHERE status = 'inProgress'
       AND rollout_ordinal = (SELECT MAX(rollout_ordinal) FROM thread_turns x WHERE x.thread_id = t.thread_id)`)
-      .all() as Array<{ thread_id: string }>;
+      .all() as Array<{ thread_id: string; turn_id: string; status: string }>;
     db.close(); db = undefined;
+
+    const shared = await readSharedTurns(candidates.map(t => t.thread_id));
+    if (shared) {
+      const running = new Set<string>(), unknown = new Set<string>();
+      const verified = new Set<string>();
+      for (const candidate of candidates) {
+        const id = candidate.thread_id;
+        const status = resolveTurnStatus(candidate, shared.get(id) ?? null);
+        if (status === 'unknown') unknown.add(id);
+        else if (status === 'inProgress') running.add(id);
+        else verified.add(id);
+      }
+      return { checkedAt: Date.now(), running, unknown, verified };
+    }
 
     // The desktop catalog is capped at 50. Verify older candidates individually
     // instead of treating omitted chats as idle or trusting stale SQLite status.
@@ -59,20 +74,26 @@ async function readRuntime(): Promise<RuntimeSnapshot | null> {
   finally { db?.close(); follower?.close(); }
 }
 
-async function runtimeSnapshot() {
-  if (cached && Date.now() - cached.checkedAt < 3000) return cached;
+async function runtimeSnapshot(force: boolean) {
+  if (!force && cached && Date.now() - cached.checkedAt < 3000) return cached;
   // Concurrent phones share one read; failed reads never reuse stale counts.
-  if (!pending) pending = readRuntime().then(value => { cached = value; return value; })
-    .finally(() => { pending = null; });
+  if (force || !pending) {
+    cached = null;
+    const task = readRuntime().then(value => {
+      if (pending === task) cached = value;
+      return value;
+    }).finally(() => { if (pending === task) pending = null; });
+    pending = task;
+  }
   return pending;
 }
 
 export async function readProjectActivity(
-  threads: WebCodexThreadSummary[], activeWebThreadIds: string[],
+  threads: WebCodexThreadSummary[], activeWebThreadIds: string[], force = false,
 ): Promise<ProjectActivity | null> {
-  const snapshot = await runtimeSnapshot();
+  const snapshot = await runtimeSnapshot(force);
   if (!snapshot) return null;
-  const webRunning = new Set(activeWebThreadIds);
+  const webRunning = new Set(activeWebThreadIds.filter(id => !snapshot.verified?.has(id)));
   const seen = new Set<string>();
   const runningThreadIds: string[] = [];
   const counts: Record<string, number | null> = Object.create(null);

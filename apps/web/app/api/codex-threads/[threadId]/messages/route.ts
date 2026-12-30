@@ -1,6 +1,7 @@
 import { NextResponse } from 'next/server';
 import { createHash } from 'node:crypto';
-import { listWebCodexThreadMessages } from '@/lib/server/queries';
+import { clearWebQueryCaches, listWebCodexThreadMessages } from '@/lib/server/queries';
+import { readThreadSnapshot } from '@/lib/server/thread-snapshot-对话状态-v264';
 import { resolveWebThreadId } from '@/lib/server/thread-lifecycle-会话生命周期-v1';
 
 export async function GET(
@@ -16,10 +17,16 @@ export async function GET(
   const safeLimit = Number.isNaN(limit) ? 40 : Math.max(1, Math.min(limit, 80));
 
   try {
-    const data = await listWebCodexThreadMessages(resolveWebThreadId(threadId), safeOffset, safeLimit, searchParams.get('before'), true);
-    const etag = `"${createHash('sha256').update(JSON.stringify(data)).digest('hex')}"`;
+    if (searchParams.get('refresh') === '1') clearWebQueryCaches();
+    const id = resolveWebThreadId(threadId);
+    const before = searchParams.get('before');
+    const data = before || safeOffset > 0
+      ? await listWebCodexThreadMessages(id, safeOffset, safeLimit, before, true)
+      : await readThreadSnapshot(id, safeLimit, searchParams.get('progress') === '1');
+    // A heartbeat alone should not retransmit the entire message window.
+    const etag = `"${createHash('sha256').update(JSON.stringify(data, (key, value) => key === 'checkedAt' ? undefined : value)).digest('hex')}"`;
     const headers = { 'Cache-Control': 'private, no-cache, no-store', ETag: etag };
-    if (request.headers.get('if-none-match') === etag) return new Response(null, { status: 304, headers });
+    if (searchParams.get('refresh') !== '1' && request.headers.get('if-none-match') === etag) return new Response(null, { status: 304, headers });
     return NextResponse.json(data, { headers });
   } catch (error) {
     const missingCursor = error instanceof Error && error.message === 'history_cursor_missing';

@@ -5,14 +5,16 @@ import { resolveCodexHome } from '../../../../src/providers/codex/auth_state';
 import { describeArtifact, prepareMessageArtifacts, type ThreadArtifact } from './artifacts-本地附件-v1';
 import type { WebCodexThreadMessage } from './queries';
 import { readDesktopActivity } from './desktop-activity-桌面进度-v1';
+import type { LiveTurn } from './turn-state-轮次状态-v264';
 
-export function readDesktopMessages(threadId: string, cwd?: string | null, strict = false): WebCodexThreadMessage[] | null {
+export function readDesktopMessages(threadId: string, cwd?: string | null, strict = false,
+  snapshot?: { db?: DatabaseSync; live: LiveTurn }): WebCodexThreadMessage[] | null {
   const file = path.join(resolveCodexHome(), 'thread_history_1.sqlite');
   if (!fs.existsSync(file)) return null;
   let db: DatabaseSync | undefined;
   try {
-    db = new DatabaseSync(file, { readOnly: true });
-    const currentActivity = readDesktopActivity(threadId, db);
+    db = snapshot?.db ?? new DatabaseSync(file, { readOnly: true });
+    const currentActivity = readDesktopActivity(threadId, db, snapshot?.live);
     const rows = db.prepare(`SELECT i.item_json, i.turn_id, i.created_at_ms, i.rollout_ordinal, t.status AS turn_status
       FROM thread_items i LEFT JOIN thread_turns t ON t.thread_id = i.thread_id AND t.turn_id = i.turn_id
       WHERE i.thread_id = ? AND i.item_type IN ('userMessage', 'agentMessage', 'imageView')
@@ -26,7 +28,7 @@ export function readDesktopMessages(threadId: string, cwd?: string | null, stric
     for (const row of rows) {
       let item;
       try { item = JSON.parse(row.item_json); } catch { continue; }
-      if (item.type === 'userMessage' && row.turn_status === 'inProgress' && !commentary.has(row.turn_id)) {
+      if (item.type === 'userMessage' && currentActivity?.turnId === row.turn_id && !commentary.has(row.turn_id)) {
         commentary.set(row.turn_id, { parts: [], ordinal: row.rollout_ordinal + 0.5,
           timestamp: new Date(row.created_at_ms).toISOString(), status: row.turn_status });
       }
@@ -61,7 +63,7 @@ export function readDesktopMessages(threadId: string, cwd?: string | null, stric
       attachments.push(...prepared.artifacts);
       if (!prepared.text && !attachments.length) continue;
       messages.push({
-        id: item.id, role: item.type === 'userMessage' ? 'user' : 'assistant', source: 'history',
+        id: item.id, turnId: row.turn_id, role: item.type === 'userMessage' ? 'user' : 'assistant', source: 'history',
         timestamp: new Date(row.created_at_ms).toISOString(), text: prepared.text,
         artifacts: attachments,
         processText: item.type === 'agentMessage' ? commentary.get(row.turn_id)?.parts.join('\n\n') ?? null : null,
@@ -78,8 +80,8 @@ export function readDesktopMessages(threadId: string, cwd?: string | null, stric
     // Keep unfinished, persisted commentary visible instead of waiting for a final answer.
     for (const [turnId, progress] of commentary) {
       const id = `desktop-progress:${turnId}`;
-      const active = progress.status === 'inProgress' && currentActivity?.turnId === turnId;
-      messages.push({ id, role: 'assistant', source: 'history', timestamp: progress.timestamp,
+      const active = currentActivity?.turnId === turnId;
+      messages.push({ id, turnId, role: 'assistant', source: 'history', timestamp: progress.timestamp,
         text: '', processText: progress.parts.join('\n\n'), pending: active, processPending: active,
         failed: progress.status === 'failed', activity: active ? currentActivity.activity : null });
       ordinals.set(id, progress.ordinal);
@@ -89,5 +91,5 @@ export function readDesktopMessages(threadId: string, cwd?: string | null, stric
     console.warn('Desktop message history unavailable:', error instanceof Error ? error.message : String(error));
     if (strict) throw error;
     return null;
-  } finally { db?.close(); }
+  } finally { if (!snapshot?.db) db?.close(); }
 }

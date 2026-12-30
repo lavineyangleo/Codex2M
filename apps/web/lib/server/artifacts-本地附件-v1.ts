@@ -2,16 +2,12 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { createHmac, timingSafeEqual } from 'node:crypto';
 import { fileURLToPath } from 'node:url';
+import { splitUploadMessage } from '../upload-message-附件信息-v218';
+import { artifactMime, inlineArtifactExtensions, supportsDocumentWindow } from '../artifact-download-附件文件名-v228';
+export { artifactMime } from '../artifact-download-附件文件名-v228';
 
-export type ThreadArtifact = { kind: 'image' | 'html' | 'file'; name: string; url: string };
+export type ThreadArtifact = { kind: 'image' | 'html' | 'file'; name: string; url: string; previewable?: boolean };
 type Ticket = { file: string; root: string };
-export const artifactMime: Record<string, string> = {
-  '.png': 'image/png', '.jpg': 'image/jpeg', '.jpeg': 'image/jpeg', '.gif': 'image/gif',
-  '.webp': 'image/webp', '.svg': 'image/svg+xml', '.html': 'text/html', '.htm': 'text/html',
-  '.css': 'text/css', '.js': 'application/javascript', '.pdf': 'application/pdf',
-  '.txt': 'text/plain', '.md': 'text/plain', '.csv': 'text/csv', '.json': 'application/json',
-  '.woff': 'font/woff', '.woff2': 'font/woff2',
-};
 function secret() {
   const value = process.env.CODEXBRIDGE_WEB_SESSION_SECRET
     || `${process.env.CODEXBRIDGE_WEB_USERNAME ?? ''}:${process.env.CODEXBRIDGE_WEB_PASSWORD ?? ''}`;
@@ -24,8 +20,13 @@ function within(file: string, root: string) {
 }
 export function localFile(value: string): string | null {
   try {
-    const decoded = decodeURI(value);
-    const file = decoded.startsWith('file:') ? fileURLToPath(decoded) : decoded;
+    // Desktop links may have a leading slash before a drive letter, or use file: URLs.
+    let file = value;
+    if (/^file:/i.test(value)) file = fileURLToPath(value);
+    else {
+      try { file = decodeURI(value); } catch { /* A literal % is valid in a filename. */ }
+      if (process.platform === 'win32') file = file.replace(/^\/(?=[a-z]:[\\/])/i, '');
+    }
     return path.isAbsolute(file) ? path.normalize(file.replace(/:\d+$/u, '')) : null;
   } catch { return null; }
 }
@@ -33,7 +34,7 @@ export function artifactUrl(file: string, root: string): string | null {
   try {
     file = fs.realpathSync(file);
     root = fs.realpathSync(root);
-    if (!within(file, root) || !artifactMime[path.extname(file).toLowerCase()] || !fs.statSync(file).isFile()) return null;
+    if (!within(file, root) || !fs.statSync(file).isFile()) return null;
     const body = Buffer.from(JSON.stringify({ file, root })).toString('base64url');
     const signature = createHmac('sha256', secret()).update(body).digest('base64url');
     return `/api/local-artifacts/${body}.${signature}`;
@@ -48,7 +49,7 @@ export function verifyArtifactTicket(token: string): Ticket | null {
     if (provided.length !== expected.length || !timingSafeEqual(provided, expected)) return null;
     const ticket = JSON.parse(Buffer.from(body, 'base64url').toString('utf8')) as Ticket;
     const file = fs.realpathSync(ticket.file), root = fs.realpathSync(ticket.root);
-    if (!within(file, root) || !artifactMime[path.extname(file).toLowerCase()]) return null;
+    if (!within(file, root) || !fs.statSync(file).isFile()) return null;
     return { file, root };
   } catch { return null; }
 }
@@ -59,11 +60,16 @@ export function describeArtifact(value: string, cwd?: string | null): ThreadArti
   const url = artifactUrl(file, root);
   if (!url) return null;
   const ext = path.extname(file).toLowerCase();
-  return { kind: /\.(png|jpe?g|gif|webp|svg)$/.test(ext) ? 'image' : /\.html?$/.test(ext) ? 'html' : 'file', name: path.basename(file), url };
+  return { kind: /\.(png|jpe?g|gif|webp|svg|avif|bmp)$/.test(ext) ? 'image' : /\.html?$/.test(ext) ? 'html' : 'file', name: path.basename(file), url, previewable: supportsDocumentWindow(file) || inlineArtifactExtensions.has(ext) };
 }
 export function prepareMessageArtifacts(text: string, cwd?: string | null) {
   const artifacts: ThreadArtifact[] = [];
-  const rewritten = text.replace(/(!?)\[([^\]]*)\]\((?:<([^>]+)>|([^\s)]+))\)/g, (all, image, label, angle, plain) => {
+  for (const entry of splitUploadMessage(text).files) {
+    const artifact=describeArtifact(entry.path,cwd);
+    if(artifact&&!artifacts.some(a=>a.url===artifact.url)) artifacts.push(artifact);
+  }
+  // Do not stop at the closing parenthesis of a directory like "Reports (2026)".
+  const rewritten = text.replace(/(!?)\[([^\]\r\n]*)\]\((?:<([^>\r\n]+)>|((?:[^()\r\n]|\([^()\r\n]*\))+))\)/g, (all, image, label, angle, plain) => {
     const artifact = describeArtifact(angle || plain, cwd);
     if (!artifact) return all;
     if (!image && !artifacts.some(a => a.url === artifact.url)) artifacts.push(artifact);
@@ -82,7 +88,7 @@ export function rewriteArtifactDocument(text: string, ticket: Ticket, isHtml: bo
       // Sandboxed documents have an opaque origin and cannot use the login cookie
       // for their subresources. Embed only verified local assets; navigation links
       // still use the authenticated, signed route.
-      if (embed && depth < 8) {
+      if (embed && depth < 8 && inlineArtifactExtensions.has(path.extname(file).toLowerCase())) {
         const ext = path.extname(file).toLowerCase();
         const bytes = fs.readFileSync(file);
         const payload = ext === '.css'

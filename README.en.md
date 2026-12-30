@@ -2,110 +2,104 @@
 
 # Codex2M
 
-<img src="apps/web/public/pwa/icon-192-v2.png" alt="Codex2M Logo" width="96">
+<img src="apps/web/public/pwa/icon-192-v2.png" alt="Codex2M Logo" width="88">
 
-Continue desktop Codex conversations through the web and Android client, with automatic public access and optional SOCKS5 routing.
+Browse desktop Codex projects and conversations from a phone browser or the Android client. Continue a thread, preview files, or open your personal library. Code and tools run on your computer.
 
-This source corresponds to Windows Build 101 and Android Build 12, with product version 1.0.1.
+**1.0.5** · Windows x64 Build 234 · Android Build 22 (Android 8.0+) · Default web port `5659`
 
-## Demo video
+[Run from source](#run-from-source) · [Connect a phone](#connect-a-phone) · [Build the clients](#build-the-clients) · [Optional services](#optional-services)
 
-A recording of mobile interaction and the conversation interface, approximately 46 seconds long. Click the thumbnail to view the video.
+[![Watch the Android walkthrough](docs/media/codex2m-视频封面-v1.jpg)](docs/media/codex2m-项目效果-v1.mp4)
 
-[![Codex2M mobile demo video](docs/media/codex2m-视频封面-v1.jpg)](docs/media/codex2m-项目效果-v1.mp4)
+[Android walkthrough · MP4, about 46 seconds](docs/media/codex2m-项目效果-v1.mp4). Recorded on an earlier build with the device name masked. The current layout differs.
 
-[View or download the full video (MP4)](docs/media/codex2m-项目效果-v1.mp4)
+## What you can do
 
-## Project highlights
-
-**Preserve the original UI, local Skills and plugins, and continuity of conversation history across desktop and mobile.** Codex2M uses the computer's existing Codex environment, retaining conversation layouts, core interactions, and the presentation of images, documents, and HTML pages wherever possible.
-
-- **Familiar UI**: retains the existing interface and interactions while adapting them to phone screens, preserving familiar conversation browsing and controls where possible.
-- **Reuse local Skills**: reads the skills enabled in desktop Codex and retains the existing configuration. Continue using Codex from your phone without reinstalling those skills on the phone.
-- **Retain local plugins**: displays installed desktop plugins and their enabled status, using the computer's existing Codex plugin environment. Plugin execution and permissions remain on the computer.
-- **Synchronized history and conversation continuity**: reads and refreshes real desktop conversation records, allowing you to review history, continue existing conversations, and follow reply progress from your phone within the same conversation.
-- **Inline image previews**: displays PNG, JPG, GIF, WebP, and SVG images in conversations, with an option to open them in a new window.
-- **Document and file access**: preserves links to PDF, TXT, Markdown, CSV, JSON, and other supported files. Opening and preview behavior depends on the browser and device.
-- **HTML page presentation**: embeds HTML previews in conversations and handles related local images, CSS, and JavaScript to preserve page layout, styling, and interactions where possible.
-- **Desktop-to-mobile continuity**: accesses desktop Codex conversations through the web or Android client, with QR pairing, automatic public access, and optional SOCKS5 routing.
-
-Staying close to the original experience is a design goal, not a guarantee of identical behavior across all devices, file formats, and pages.
-
-## Modules
-
-- `apps/web`: web interface and server endpoints.
-- `apps/desktop-windows`: Windows companion, public tunnel, and installer.
-- `apps/mobile-web-socks`: Android WebView, QR pairing, and SOCKS5.
-- `src` and `packages`: original engine and shared modules.
-- `scripts`: original build and support tooling.
+- **Continue a conversation.** Browse projects, pins, or activity grouped by date. Refresh from the top bar and type `@` to choose a local Skill.
+- **Explore an alternative.** Fork a thread with its context, or create a Git worktree to isolate code changes. A worktree starts at a commit and excludes uncommitted edits.
+- **Review files.** Check multiple image thumbnails before sending. Click a PDF, CSV, Word, or HTML attachment to open the reader. Close it at the top right or download the original.
+- **Organize reading.** Select a local folder in library settings. Each WeChat article stays with its papers. Browse related articles by tag and discuss them on a dedicated AI chat page.
 
 ## Run from source
 
-Requires Node.js 24+ and an installed, signed-in Codex. Run these commands from the repository root:
+Use Node.js 24, npm, and a signed-in Codex desktop app. Run these PowerShell commands at the repository root to install locked dependencies and build:
 
 ```powershell
-npm ci
-npx --yes pnpm@10 --dir apps/web install --frozen-lockfile
+npm ci --ignore-scripts --no-audit --no-fund
+npx --yes pnpm@10.34.10 --dir apps/web install --frozen-lockfile --ignore-scripts --config.node-linker=hoisted
 npm run build:release
-npm --prefix apps/web run build -- --webpack
+npm --prefix apps/web run typecheck
+npm --prefix apps/web run build
 ```
 
-For a new environment, set your login credentials in the current PowerShell process:
+Configure the web login and start the server in the same window. If `codex` is not on PATH, set `CODEX_REAL_BIN` to the absolute path of the local Codex executable before starting.
 
 ```powershell
-$env:CODEXBRIDGE_WEB_USERNAME = Read-Host 'Login username'
-$password = Read-Host 'Login password' -AsSecureString
-$env:CODEXBRIDGE_WEB_PASSWORD = [System.Net.NetworkCredential]::new('', $password).Password
+$env:CODEXBRIDGE_WEB_USERNAME = Read-Host 'Username'
+$loginPassword = Read-Host 'Password' -AsSecureString
+$env:CODEXBRIDGE_WEB_PASSWORD = [System.Net.NetworkCredential]::new('', $loginPassword).Password
 $env:CODEXBRIDGE_WEB_SESSION_SECRET = [guid]::NewGuid().ToString('N') + [guid]::NewGuid().ToString('N')
-npm --prefix apps/web exec -- next start --hostname 127.0.0.1 --port 3000
+npm --prefix apps/web start
 ```
 
-The local endpoint is `http://127.0.0.1:3000`. Environments with an existing account retain that account. These commands start the web service only; mobile access requires a reachable endpoint. The Windows companion provides automatic public tunneling. Accounts, conversation data, signing keys, and prebuilt installers are not included.
+Open the [local login page](http://127.0.0.1:5659/login). An existing local owner account takes precedence. The example sets credentials for this shell and its children. Regenerating the session secret invalidates old logins. Set `CODEXBRIDGE_WEB_STATE_DIR` for an isolated state directory; the default is `.codexbridge` under the current user's home.
+
+## Connect a phone
+
+1. Start Codex on the computer and verify that your projects are visible. The web command above listens on loopback only. On the phone, `127.0.0.1` points to the phone itself.
+2. With the Windows client, set up the account in the tray app and wait for the public tunnel. If you already have a reachable endpoint, set `CODEXBRIDGE_WEB_PUBLIC_URL` before starting the web app from source. Pair again if the temporary public address changes.
+3. Open [Connect a phone](http://127.0.0.1:5659/connect) on the computer. Scan its QR code with the Android camera or choose an image from the gallery. If you know the computer address, you can also use a pairing code. An optional SOCKS5 relay must be able to reach the service.
+4. If history loads but replies fail, save your desktop work before selecting “修复 Codex 连接” in the Windows app. Switching to shared mode restarts Codex. Use “恢复普通 Codex 连接” to revert.
 
 ## Build the clients
 
-Windows x64 builds require Python 3.12, the .NET Framework 4.8 compiler, and the web dependencies above. Supply cloudflared, its matching license, and a source note under `.codexbridge/desktop/dependencies/` as `cloudflared.exe`, `cloudflared-LICENSE.txt`, and `cloudflared-source.txt`, then run:
+**Windows x64**: Install the dependencies above, Python 3.12, and the .NET Framework 4.8 compiler. Supply your own `cloudflared.exe`, matching `cloudflared-LICENSE.txt`, and `cloudflared-source.txt` under `.codexbridge/desktop/dependencies/`.
 
 ```powershell
 py -3.12 -m venv venv-3.12
 $env:CODEX2M_DESKTOP_BUNDLE = '1'
 $env:CODEX2M_NEXT_DIST_DIR = '.next-desktop-v60'
-npm --prefix apps/web run build -- --webpack
-./venv-3.12/Scripts/python.exe scripts/desktop/build-电脑安装包-v101.py
+npm --prefix apps/web run build
+./venv-3.12/Scripts/python.exe scripts/desktop/build-电脑安装包-v234.py
+Remove-Item Env:CODEX2M_DESKTOP_BUNDLE, Env:CODEX2M_NEXT_DIST_DIR
 ```
 
-Installers are written to `.codexbridge/desktop/artifacts/`. The build bundles the local Node.js runtime and obtains its matching license. Installers are not Windows code-signed.
+The unsigned installer is written to `.codexbridge/desktop/artifacts/`. Packaging uses the local Node.js runtime and its license. A first build may need access to the upstream license file.
 
-Android builds require JDK 21, Android SDK 34, and a compatible Gradle version; local verification used Gradle 8.14.3. No Gradle Wrapper is included:
+**Android**: Use JDK 21, Android SDK 34, and Gradle 8.14.3. The Gradle Wrapper is not included.
 
 ```powershell
 gradle -p apps/mobile-web-socks :app:assembleDebug :app:lintDebug
 ```
 
-For release signing, configure `CODEX2M_KEYSTORE` and `CODEX2M_KEY_PASSWORD`, using key alias `codexbridge`. Private default update endpoints are disabled. Self-hosted updates require your own manifests and signature-verification public keys.
+Find the debug APK in `apps/mobile-web-socks/app/build/outputs/apk/debug/`. For a signed build, provide `CODEX2M_KEYSTORE` and `CODEX2M_KEY_PASSWORD` with key alias `codexbridge`. This source tree excludes the author's signing keys, private update feeds, installers, and runtime data.
 
-## Workflow
+## Optional services
 
-Sign into Codex on the computer, start the companion, configure an account, wait for the public endpoint, then pair the phone by scanning its QR code.
+Configure only the features you need before starting the service. AI analysis sends questions and relevant excerpts to your selected model endpoint. Use material you are authorized to process and keep pairing codes and service credentials private.
 
-SOCKS5 is optional. Public-tunnel QR codes select direct access. Temporary endpoints may change after restarting and require pairing again.
+| Feature | Configuration |
+| --- | --- |
+| Library AI | Set `CODEX2M_AI_BASE_URL`, `CODEX2M_AI_API_KEY`, and `CODEX2M_AI_MODEL`. Chat Completions is the default. For Responses, set `CODEX2M_AI_WIRE_API=responses`. Direct chat needs no executor. Harness mode also requires `EVO_CODE_BIN` pointing to Every Code. |
+| WeChat capture | Optional endpoints: `CODEX2M_WECHAT_ARTICLE_URL`, `CODEX2M_WECHAT_PDF_URL`, `CODEX2M_WECHAT_IMAGE_URL`, and `CODEX2M_WECHAT_API_KEY`. |
+| Papers and citations | DOI retrieval uses the local `doi2full-text` skill and browser environment. Override paths with `CODEX2M_PAPER_PYTHON` and `DOI2FULL_TEXT_SKILL_DIR`. PDF analysis needs PyMuPDF installed for `py -3.12`. Set `CODEX2M_METADATA_URL` and optionally `CODEX2M_METADATA_API_KEY` for a compatible metadata endpoint. |
+| Journal ratings | Set `CODEX2M_JOURNAL_FILE` to an absolute path to your licensed JSON file. Each entry in the top-level `journals` array has a `name` and `ratings` with `field`, `subject`, and `grade`. Without a dataset, no ratings are supplied. |
+| Knowledge graph | Supply a trusted `graph.html` and `assets/vis-network.min.js` under `wiki-graph/` in the state directory. The SHA-384 of the script must match the HTML `integrity` value. |
+| Media tools | Install FFmpeg and ffprobe on PATH or use `CODEXBRIDGE_FFMPEG_PATH` and `CODEXBRIDGE_FFPROBE_PATH`. |
 
-## Future plans
+## Checks and license
 
-We will consider evaluating networking and connectivity options such as **Tailscale and EasyTier** to make connecting computers and phones more convenient. Integration decisions will depend on practical testing, user experience, and maintenance costs. This is a future direction, not a claim that these integrations are already complete.
+[CI](.github/workflows/ci.yml) builds the production modules, runs core session and configuration tests, checks web types, and builds the web app. To run the same test selection:
 
-## Compatibility
+```powershell
+npm test -- test/core/bridge_session_service.test.ts test/providers/codex/config.test.ts test/providers/codex/auth_state.test.ts
+```
 
-Internal package/class names, environment variables, cookies, and Android identifiers remain unchanged for compatibility. No business logic or dependency versions were changed.
+Local Windows checks covered 30 core tests, production web builds, desktop packaging, and Android debug assembly and lint. The packaged server was checked for login, project and thread listings, library indexing, and on-demand PDF, CSV, DOCX, and HTML previews. Remote replies on a physical phone remain unverified. Desktop integration depends on the local Codex version and login state.
 
-## Verification and license
-
-Repository: [lavineyangleo/Codex2M](https://github.com/lavineyangleo/Codex2M). See the [MIT LICENSE](LICENSE) and [third-party notices](THIRD_PARTY_NOTICES.md).
-
-Production-module compilation, the production web build, and 30 core session/configuration tests passed locally. CI runs the same core checks. `build:release` compiles production modules; it does not imply that all historical experiments and tests pass type checking. Desktop synchronization depends on Codex protocols and local state. Cross-device networking and physical-phone behavior still need verification in the intended environment.
+[Repository](https://github.com/lavineyangleo/Codex2M) · [MIT license](LICENSE) · [Third-party notices](THIRD_PARTY_NOTICES.md)
 
 ## Acknowledgments
 
-We thank [Gan-Xing](https://github.com/Gan-Xing) and the contributors to [CodexBridge](https://github.com/Gan-Xing/CodexBridge) for the original codebase on which Codex2M was built. Codex2M extends that foundation with mobile access, a Windows companion, an Android client, QR pairing, and SOCKS5 connectivity.
-
-We appreciate the original authors' work and willingness to share it. Existing copyright and license notices are retained.
+Thank you to [Gan-Xing](https://github.com/Gan-Xing) and the [CodexBridge](https://github.com/Gan-Xing/CodexBridge) contributors for the original codebase. Codex2M builds on it with a Windows client, mobile access, QR pairing, and SOCKS5 support. Original copyright and license notices are preserved.

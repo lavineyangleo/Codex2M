@@ -3,6 +3,6 @@
   "authorDisplayName": "lavineleo",
   "authorGithubUrl": "https://github.com/lavineyangleo",
   "repositoryUrl": "https://github.com/lavineyangleo/Codex2M",
-  "releaseVersion": "1.0.1",
+  "releaseVersion": "1.0.5",
   "versionPolicy": "Only update and record the product version during an explicitly authorized formal GitHub release. Preview iterations do not change it."
 }

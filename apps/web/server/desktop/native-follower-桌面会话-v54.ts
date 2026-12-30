@@ -2,6 +2,7 @@ import net from 'node:net';
 import path from 'node:path';
 import { randomUUID } from 'node:crypto';
 import { resolveCodexHome } from '../../../../src/providers/codex/auth_state';
+import { SharedDesktopClient, sharedDesktopConfiguration } from './shared-client-共享会话-v229';
 
 // Versioned, local-only adapter for the installed desktop's owner/follower protocol.
 // Never claims ownership, removes writer locks, or retries a dispatched mutation.
@@ -10,6 +11,7 @@ const versions = { initialize: 0, 'thread-owner-discovery': 1,
   'thread-follower-read-model-settings': 1, 'thread-follower-interrupt-turn': 4 };
 type Method = keyof typeof versions;
 export class DesktopFollower {
+  private shared?: SharedDesktopClient;
   private socket!: net.Socket;
   private clientId = 'initializing-client';
   private buffer = Buffer.alloc(0);
@@ -18,9 +20,12 @@ export class DesktopFollower {
   private owners = new Map<string, string>();
   private listeners = new Set<() => void>();
   private closed = false;
+  private protocolError: Error | null = null;
 
   static async connect() {
     const client = new DesktopFollower();
+    const shared = sharedDesktopConfiguration();
+    if (shared) { client.shared = await SharedDesktopClient.connect(shared.url); return client; }
     try {
       await client.open();
       const response = await client.request('initialize', { clientType: 'codex2m' });
@@ -69,9 +74,15 @@ export class DesktopFollower {
         if (message.resultType === 'success') pending.resolve(message);
         else pending.reject(new Error(String(message.error || 'desktop_request_failed')));
       }
-    } else if (message.type === 'broadcast' && message.method === 'thread-stream-state-changed' && message.version === 11) {
+    } else if (message.type === 'broadcast' && message.method === 'thread-stream-state-changed') {
       const { conversationId, hostId, change } = message.params ?? {};
       if (hostId !== 'local' || this.owners.get(conversationId) !== message.sourceClientId) return;
+      // v13 retains the owner/revision/snapshot envelope. Verify the installed
+      // protocol explicitly instead of silently discarding new desktop events.
+      if (![11, 13].includes(message.version)) {
+        this.protocolError = new Error('desktop_protocol_mismatch');
+        this.close(); return;
+      }
       if (change?.type === 'snapshot') this.snapshots.set(conversationId, { revision: change.revision, state: change.conversationState });
       else if (change?.type === 'patches') {
         const snapshot = this.snapshots.get(conversationId);
@@ -103,6 +114,7 @@ export class DesktopFollower {
     });
   }
   async follow(threadId: string) {
+    if (this.shared) return this.shared.follow(threadId);
     if (!/^[a-f0-9-]{36}$/i.test(threadId)) throw new Error('invalid_thread_id');
     try {
       const response = await this.request('thread-owner-discovery', { hostId: 'local', conversationId: threadId }, undefined, 5000);
@@ -113,26 +125,31 @@ export class DesktopFollower {
     } catch (error) { if (error instanceof Error && error.message === 'no-client-found') return false; throw error; }
   }
   refresh(threadId: string) {
+    if (this.shared) return this.shared.refresh(threadId);
     this.send({ type: 'broadcast', method: 'thread-stream-following-changed', sourceClientId: this.clientId, version: 1,
       targetClientIds: [this.owners.get(threadId)], params: { hostId: 'local', conversationId: threadId, following: true } });
   }
-  snapshot(threadId: string): any { return this.snapshots.get(threadId)?.state ?? null; }
+  snapshot(threadId: string): any { return this.shared ? this.shared.snapshot(threadId) : this.snapshots.get(threadId)?.state ?? null; }
   async readSnapshot(threadId: string) {
+    if (this.shared) return this.shared.readSnapshot(threadId);
     const previous = this.snapshots.get(threadId);
     this.refresh(threadId);
     await this.waitFor(() => this.snapshots.get(threadId) !== previous, 5000);
     return this.snapshot(threadId);
   }
   async updateSettings(threadId: string, threadSettings: object) {
+    if (this.shared) return this.shared.updateSettings(threadId, threadSettings);
     const result = await this.request('thread-follower-update-thread-settings', { conversationId: threadId, threadSettings }, this.owners.get(threadId));
     if (!result.result?.applied) throw new Error('desktop_settings_not_applied');
     this.refresh(threadId);
     return result.result;
   }
   async interruptTurn(threadId: string, expectedTurnId: string) {
+    if (this.shared) return this.shared.interruptTurn(threadId, expectedTurnId);
     return this.request('thread-follower-interrupt-turn', { conversationId: threadId, expectedTurnId }, this.owners.get(threadId), 15000);
   }
   async startTurn(threadId: string, text: string, model?: string | null, effort?: string | null) {
+    if (this.shared) return this.shared.startTurn(threadId, text, model, effort);
     const clientUserMessageId = randomUUID();
     const response = await this.request('thread-follower-start-turn', { conversationId: threadId, turnStart: {
       request: { threadId, input: [{ type: 'text', text, text_elements: [] }], clientUserMessageId,
@@ -141,15 +158,18 @@ export class DesktopFollower {
     return { result: response.result?.result, clientUserMessageId };
   }
   async waitFor(predicate: () => boolean, timeoutMs: number) {
+    if (this.shared) return this.shared.waitFor(predicate, timeoutMs);
+    if (this.protocolError) throw this.protocolError;
     if (predicate()) return;
     return new Promise<void>((resolve, reject) => {
-      const check = () => { if (this.closed) finish(new Error('desktop_connection_lost')); else if (predicate()) finish(); };
+      const check = () => { if (this.protocolError) finish(this.protocolError); else if (this.closed) finish(new Error('desktop_connection_lost')); else if (predicate()) finish(); };
       const finish = (error?: Error) => { clearTimeout(timer); this.listeners.delete(check); error ? reject(error) : resolve(); };
       const timer = setTimeout(() => finish(new Error('desktop_read_timeout')), timeoutMs);
       this.listeners.add(check); check();
     });
   }
   close() {
+    if (this.shared) { this.shared.close(); return; }
     if (this.closed) return;
     this.closed = true; this.socket?.destroy();
     for (const pending of this.pending.values()) { clearTimeout(pending.timer); pending.reject(new Error('desktop_connection_lost')); }

@@ -26,7 +26,7 @@ function Get-EasyTierBinaries {
 }
 
 function Initialize-EasyTierNetwork {
-  param([Parameter(Mandatory)]$Runtime, [string]$RelayUri, [int]$Port = 3000)
+  param([Parameter(Mandatory)]$Runtime, [string]$RelayUri, [int]$Port = 5659)
   if (Test-Path -LiteralPath $Runtime.Settings) {
     $settings = Get-Content -LiteralPath $Runtime.Settings -Raw -Encoding UTF8 | ConvertFrom-Json
     if ($RelayUri -and $RelayUri -ne $settings.relayUri) { throw 'Relay differs from saved settings; review the private configuration before changing it.' }
@@ -34,6 +34,18 @@ function Initialize-EasyTierNetwork {
     return $settings
   }
   if (-not $RelayUri) { throw 'First setup requires -RelayUri tcp://YOUR-SERVER:2054.' }
+  $addresses = @($env:CODEX2M_DESKTOP_IP, $env:CODEX2M_PHONE_IP, $env:CODEX2M_PROBE_IP)
+  foreach ($ip in $addresses) {
+    $parsed = $null
+    if (!$ip -or $ip -notmatch '^10(\.[0-9]{1,3}){3}$' -or ![Net.IPAddress]::TryParse($ip, [ref]$parsed) -or
+        $parsed.ToString() -ne $ip -or $ip -match '\.(0|255)$') {
+      throw 'Set CODEX2M_DESKTOP_IP, CODEX2M_PHONE_IP and CODEX2M_PROBE_IP to valid host addresses in the private 10/8 range.'
+    }
+  }
+  if (($addresses | Select-Object -Unique).Count -ne 3) { throw 'Overlay addresses must be distinct.' }
+  if (@($addresses | ForEach-Object { $_ -replace '\.[0-9]+$', '' } | Select-Object -Unique).Count -ne 1) {
+    throw 'Overlay addresses must share the same /24 network.'
+  }
   $relay = [uri]$RelayUri
   if ($relay.Scheme -ne 'tcp' -or $relay.Port -le 0 -or $relay.UserInfo) { throw 'Expected a TCP relay URI with an explicit port.' }
   $rng = [Security.Cryptography.RandomNumberGenerator]::Create()
@@ -43,7 +55,7 @@ function Initialize-EasyTierNetwork {
     networkName = 'codexbridge-' + [guid]::NewGuid().ToString('N').Substring(0, 12)
     networkSecret = ([BitConverter]::ToString($bytes)).Replace('-', '').ToLowerInvariant()
     relayUri = $RelayUri; relayHost = $relay.Host
-    desktopIp = '10.126.126.1'; phoneIp = '10.126.126.2'; probeIp = '10.126.126.253'
+    desktopIp = $env:CODEX2M_DESKTOP_IP; phoneIp = $env:CODEX2M_PHONE_IP; probeIp = $env:CODEX2M_PROBE_IP
     webPort = $Port; rpcPort = 15888; probeRpcPort = 15889; probeSocksPort = 1088
   }
   [IO.File]::WriteAllText($Runtime.Settings, ($settings | ConvertTo-Json), [Text.UTF8Encoding]::new($false))

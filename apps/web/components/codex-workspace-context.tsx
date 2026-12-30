@@ -31,14 +31,17 @@ export const PENDING_CREATED_THREAD_STORAGE_KEY = 'codexbridge-web-pending-creat
 const DEFAULT_SIDEBAR_WIDTH = 284;
 const MIN_SIDEBAR_WIDTH = 224;
 const MAX_SIDEBAR_WIDTH = 420;
-const DEFAULT_LAUNCH_CWD = '/home/ubuntu/dev/CodexBridge';
 
 type PermissionsMode = 'default-permissions' | 'auto-review' | 'full-access' | 'custom';
 
-type ThreadListResponse = {
-  projects?: DesktopProject[];
-  projectActivity?: ProjectActivity | null;
+type Directory = {
+  version?: string;
+  projects: DesktopProject[];
   data: WebCodexThreadSummary[];
+};
+
+type ThreadListResponse = (Directory | { unchanged: true; version: string }) & {
+  projectActivity?: ProjectActivity | null;
 };
 
 type DraftThreadState = {
@@ -72,6 +75,7 @@ type CodexWorkspaceContextValue = {
   preferredLaunchModel: string | null;
   preferredLaunchReasoningEffort: string | null;
   refreshThreads: () => Promise<void>;
+  syncWorkspace: (force?: boolean) => Promise<void>;
   setPreferredLaunchModelSettings: (settings: {
     model?: string | null;
     reasoningEffort?: string | null;
@@ -111,56 +115,31 @@ function parseActiveThreadId(pathname: string | null) {
   return match?.[1] ? decodeURIComponent(match[1]) : null;
 }
 
-function areThreadListsEqual(
-  left: WebCodexThreadSummary[],
-  right: WebCodexThreadSummary[],
-) {
-  if (left.length !== right.length) {
-    return false;
-  }
-  for (let index = 0; index < left.length; index += 1) {
-    const leftThread = left[index];
-    const rightThread = right[index];
-    if (
-      leftThread.threadId !== rightThread.threadId
-      || leftThread.updatedAt !== rightThread.updatedAt
-      || leftThread.title !== rightThread.title
-      || leftThread.isPinned !== rightThread.isPinned
-      || leftThread.isArchived !== rightThread.isArchived
-      || leftThread.folderKey !== rightThread.folderKey
-      || leftThread.folderLabel !== rightThread.folderLabel
-      || leftThread.folderPinned !== rightThread.folderPinned
-      || leftThread.folderRemoved !== rightThread.folderRemoved
-      || leftThread.folderOrder !== rightThread.folderOrder
-      || leftThread.threadOrder !== rightThread.threadOrder
-      || leftThread.pinnedOrder !== rightThread.pinnedOrder
-    ) {
-      return false;
-    }
-  }
-  return true;
-}
-
 export function CodexWorkspaceProvider({
   children,
   initialThreads,
-  initialProjects = [],
+  initialProjects,
+  initialDirectoryVersion,
 }: {
   children: ReactNode;
   initialThreads: WebCodexThreadSummary[];
-  initialProjects?: DesktopProject[];
+  initialProjects: DesktopProject[];
+  initialDirectoryVersion?: string;
 }) {
   const pathname = usePathname();
   const activeThreadId = parseActiveThreadId(pathname);
   const [threads, setThreads] = useState<WebCodexThreadSummary[]>(initialThreads);
   const [projects, setProjects] = useState<DesktopProject[]>(initialProjects);
+  const directory = useRef<Directory>({ data: initialThreads, projects: initialProjects, version: initialDirectoryVersion });
   const [projectActivity, setProjectActivity] = useState<ProjectActivity | null>(null);
-  const refreshInFlight = useRef(false);
+  const refreshInFlight = useRef<Promise<void> | null>(null);
+  const directoryRequest = useRef<AbortController | null>(null);
+  const [syncError, setSyncError] = useState('');
   const [sidebarOpen, setSidebarOpen] = useState(true);
   const [sidebarWidth, setSidebarWidth] = useState(DEFAULT_SIDEBAR_WIDTH);
   const [lastActiveThreadId, setLastActiveThreadId] = useState<string | null>(null);
   const [lastActiveCwd, setLastActiveCwd] = useState<string | null>(null);
-  const [preferredLaunchPermissionsMode, setPreferredLaunchPermissionsModeState] = useState<PermissionsMode>('default-permissions');
+  const [preferredLaunchPermissionsMode, setPreferredLaunchPermissionsModeState] = useState<PermissionsMode>('full-access');
   const [preferredLaunchModel, setPreferredLaunchModelState] = useState<string | null>(DEFAULT_WEB_MODEL);
   const [preferredLaunchReasoningEffort, setPreferredLaunchReasoningEffortState] = useState<string | null>(null);
   const [draftThread, setDraftThread] = useState<DraftThreadState | null>(null);
@@ -219,8 +198,10 @@ export function CodexWorkspaceProvider({
   }, []);
 
   useEffect(() => {
-    setThreads((current) => (areThreadListsEqual(current, initialThreads) ? current : initialThreads));
-  }, [initialThreads]);
+    directory.current = { data: initialThreads, projects: initialProjects, version: initialDirectoryVersion };
+    setProjects(initialProjects);
+    setThreads(initialThreads);
+  }, [initialThreads, initialProjects, initialDirectoryVersion]);
 
   useEffect(() => {
     if (!activeThreadId) {
@@ -247,27 +228,56 @@ export function CodexWorkspaceProvider({
     setDraftThread(null);
   }, [pathname]);
 
-  const refreshThreads = useCallback(async () => {
-    if (refreshInFlight.current) return;
-    refreshInFlight.current = true;
+  const syncWorkspace = useCallback((force = false): Promise<void> => {
+    if (refreshInFlight.current && !force) return refreshInFlight.current;
+    directoryRequest.current?.abort();
     const controller = new AbortController();
-    const timeout = window.setTimeout(() => controller.abort(), 12000);
-    try {
-      const response = await fetch('/api/codex-threads', { cache: 'no-store', signal: controller.signal });
-      if (!response.ok) throw new Error('thread_list_unavailable');
-      const payload = await response.json() as ThreadListResponse;
-      const nextThreads = payload.data ?? [];
-      setProjectActivity(payload.projectActivity ?? null);
-      if ('projects' in payload && payload.projects) setProjects(payload.projects);
-      setThreads((current) => (areThreadListsEqual(current, nextThreads) ? current : nextThreads));
-    } catch {
-      setProjectActivity(null);
-      setThreads((current) => current);
-    } finally {
-      window.clearTimeout(timeout);
-      refreshInFlight.current = false;
-    }
+    directoryRequest.current = controller;
+    const task = (async () => {
+      const timeout = window.setTimeout(() => controller.abort(), 12000);
+      try {
+        const known = directory.current;
+        const response = await fetch(force ? '/api/codex-threads?refresh=1' : '/api/codex-threads', {
+          cache: 'no-store', signal: controller.signal,
+          headers: known.version ? { 'X-Codex2M-Directory': known.version } : {},
+        });
+        if (!response.ok) {
+          const failure = await response.json().catch(() => null) as { error?: unknown } | null;
+          throw new Error(response.status === 401 ? '登录已失效，请重新连接电脑。'
+            : `${typeof failure?.error === 'string' ? failure.error : '电脑聊天列表同步失败，请重试。'}（HTTP ${response.status}）`);
+        }
+        const payload = await response.json() as ThreadListResponse;
+        if (directoryRequest.current !== controller || directory.current !== known) return;
+        if ('unchanged' in payload && (payload.unchanged !== true || !known.version || known.version !== payload.version)) {
+          throw new Error('电脑目录版本不一致，请重试。');
+        }
+        const next = 'unchanged' in payload ? known : payload;
+        if (!Array.isArray(next.data) || !Array.isArray(next.projects)) throw new Error('电脑返回的项目列表不完整，请重试。');
+        directory.current = next;
+        setProjectActivity(payload.projectActivity ?? null);
+        setProjects(next.projects);
+        setThreads(next.data);
+        setSyncError('');
+      } catch (error) {
+        if (directoryRequest.current !== controller) return;
+        const message = error instanceof Error && error.name !== 'AbortError' ? error.message : '同步超时，请检查电脑连接后重试。';
+        setSyncError(message);
+        throw new Error(message);
+      } finally {
+        window.clearTimeout(timeout);
+        if (directoryRequest.current === controller) {
+          directoryRequest.current = null;
+          refreshInFlight.current = null;
+        }
+      }
+    })();
+    refreshInFlight.current = task;
+    return task;
   }, []);
+
+  const refreshThreads = useCallback(async () => {
+    try { await syncWorkspace(); } catch { return; }
+  }, [syncWorkspace]);
 
   useEffect(() => {
     if (!projectActivity) return;
@@ -345,7 +355,7 @@ export function CodexWorkspaceProvider({
     }
 
     const firstKnownCwd = threads.find((entry) => entry.cwd?.trim())?.cwd?.trim() || '';
-    return firstKnownCwd || DEFAULT_LAUNCH_CWD;
+    return firstKnownCwd;
   }, [activeThreadId, lastActiveCwd, lastActiveThreadId, threads]);
 
   const startDraftThread = useCallback((options?: {
@@ -518,6 +528,7 @@ export function CodexWorkspaceProvider({
     preferredLaunchModel,
     preferredLaunchReasoningEffort,
     refreshThreads,
+    syncWorkspace,
     setPreferredLaunchModelSettings,
     setPreferredLaunchPermissionsMode,
     setThreads,
@@ -538,6 +549,7 @@ export function CodexWorkspaceProvider({
     preferredLaunchModel,
     preferredLaunchReasoningEffort,
     refreshThreads,
+    syncWorkspace,
     setPreferredLaunchModelSettings,
     setPreferredLaunchPermissionsMode,
     sidebarOpen,
@@ -555,6 +567,7 @@ export function CodexWorkspaceProvider({
         onSidebarWidthChange={handleSidebarWidthChange}
         sidebar={(
           <SessionSidebar
+            syncError={syncError}
             projects={projects}
             projectActivity={projectActivity}
             activeThreadId={activeThreadId}

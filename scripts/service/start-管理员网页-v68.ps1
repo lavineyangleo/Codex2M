@@ -38,18 +38,18 @@ try {
     if (Get-NetTCPConnection -State Listen -LocalPort 3001 -ErrorAction SilentlyContinue) { throw '验收端口 3001 已占用，未修改现有服务。' }
     $candidate = Start-WebProcess 3001 'web-admin-v68-candidate'
     Wait-Web 3001 $candidate
-    $listeners = @(Get-NetTCPConnection -State Listen -LocalPort 3000 -ErrorAction SilentlyContinue)
+    $listeners = @(Get-NetTCPConnection -State Listen -LocalPort 5659 -ErrorAction SilentlyContinue)
     if ($listeners.Count) {
         $existing = Get-CimInstance Win32_Process -Filter "ProcessId=$ReplaceProcessId"
         $savedId = [int](Get-Content (Join-Path $root '.codexbridge/web.pid'))
-        if ($ReplaceProcessId -le 0 -or $savedId -ne $ReplaceProcessId -or $existing.Name -ne 'node.exe' -or $existing.CommandLine -notmatch 'next.+start.+--port 3000' -or @($listeners | Where-Object OwningProcess -ne $ReplaceProcessId).Count) { throw '3000 端口进程不匹配，未停止任何服务。' }
+        if ($ReplaceProcessId -le 0 -or $savedId -ne $ReplaceProcessId -or $existing.Name -ne 'node.exe' -or $existing.CommandLine -notmatch 'next.+start.+--port 5659' -or @($listeners | Where-Object OwningProcess -ne $ReplaceProcessId).Count) { throw '5659 端口进程不匹配，未停止任何服务。' }
         if (Get-CimInstance Win32_Process | Where-Object { $_.ParentProcessId -eq $ReplaceProcessId -and $_.CommandLine -match 'reply-codex-thread' }) { throw '网页正在发送消息，请结束后再运行。' }
         Stop-Process -Id $ReplaceProcessId
         Wait-Process -Id $ReplaceProcessId -Timeout 10 -ErrorAction SilentlyContinue
     }
-    $production = Start-WebProcess 3000 'web-admin-v68'
+    $production = Start-WebProcess 5659 'web-admin-v68'
     $production.Id | Set-Content (Join-Path $root '.codexbridge/web.pid')
-    Wait-Web 3000 $production
+    Wait-Web 5659 $production
     @{ ready = $true; elevated = $true; pid = $production.Id; build = 'v68'; desktopConnected = $desktopProbe.connected; desktopFollowed = $desktopProbe.followed } | ConvertTo-Json | Set-Content $statusPath -Encoding UTF8
 } catch {
     @{ ready = $false; error = $_.Exception.Message } | ConvertTo-Json | Set-Content $statusPath -Encoding UTF8

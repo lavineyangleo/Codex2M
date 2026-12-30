@@ -17923,12 +17923,12 @@ function getCommandHelpSpecs(i18n: Translator) {
     summary: i18n.t('coordinator.help.summary.new'),
     usage: [
       '/new',
-      '/new /home/ubuntu/dev/CodexBridge',
+      '/new /path/to/Codex2M',
       '/new -h',
     ],
     examples: [
       '/new',
-      '/new /home/ubuntu/dev/dailywork',
+      '/new /path/to/project',
     ],
     notes: [
       i18n.t('coordinator.help.note.new'),
@@ -18363,7 +18363,7 @@ function getCommandHelpSpecs(i18n: Translator) {
     ],
     examples: [
       '/open 2',
-      '/open 019d95ad-7166-7ee3-89a3-3bbb50e0fd64',
+      '/open <thread-id>',
     ],
     notes: [
       i18n.t('coordinator.help.note.open'),
@@ -18379,7 +18379,7 @@ function getCommandHelpSpecs(i18n: Translator) {
     ],
     examples: [
       '/peek 1',
-      '/peek 019d95ad-7166-7ee3-89a3-3bbb50e0fd64',
+      '/peek <thread-id>',
     ],
     notes: [
       i18n.t('coordinator.help.note.peek'),
@@ -18395,7 +18395,7 @@ function getCommandHelpSpecs(i18n: Translator) {
     ],
     examples: [
       `/rename 2 ${i18n.t('common.example.aliasName')}`,
-      '/rename 019d95ad-7166-7ee3-89a3-3bbb50e0fd64 CodexBridge',
+      '/rename <thread-id> CodexBridge',
     ],
     notes: [
       i18n.t('coordinator.help.note.rename'),

@@ -1,10 +1,10 @@
 #!/usr/bin/env bash
 set -euo pipefail
 PROJECT_ROOT="$(cd "$(dirname "$0")/../.." && pwd)"
-BUILD_ROOT="${CODEX2M_BUILD_ROOT:-/root/codex2m-web-socks-v38}"
+BUILD_ROOT="${CODEX2M_BUILD_ROOT:-$HOME/codex2m-web-socks-v38}"
 export JAVA_HOME="${CODEX2M_JAVA_HOME:-/usr/lib/jvm/java-21-openjdk-amd64}"
-export ANDROID_HOME="${CODEX2M_ANDROID_HOME:-/opt/codexbridge-android-sdk-v1}"
-export GRADLE_USER_HOME="${CODEX2M_GRADLE_HOME:-/root/codexbridge-gradle-v1}"
+export ANDROID_HOME="${CODEX2M_ANDROID_HOME:-$HOME/Android/Sdk}"
+export GRADLE_USER_HOME="${CODEX2M_GRADLE_HOME:-$HOME/.gradle}"
 export PATH="$JAVA_HOME/bin:$PATH"
 GRADLE="${CODEX2M_GRADLE:-$(find "$GRADLE_USER_HOME/wrapper/dists/gradle-8.14.3-bin" -path '*/bin/gradle' -type f -print -quit)}"
 test -x "$GRADLE"

@@ -1,6 +1,9 @@
 export function formatWebReplyError(value: string) {
+  if (/desktop_shared_not_owner/.test(value)) return '电脑端尚未切换到共享会话服务，请在电脑上完成连接修复后重试；本次消息未发送。';
+  if (/desktop_shared_unavailable|desktop_shared_config_invalid/.test(value)) return '电脑端共享会话服务未连接，请重新打开电脑上的 Codex2M；手机无需重新配对。';
+  if (/desktop_protocol_mismatch/.test(value)) return 'Codex 桌面的会话协议已更新，请更新电脑端 Codex2M；手机网络连接无需重新配置。';
   if (/desktop_permission_denied/.test(value)) return 'Windows 拒绝连接 Codex 桌面。请以管理员身份启动电脑上的 Codex2M 服务，或将 Codex 改为普通权限运行；手机无需重新配对。';
-  if (/already has an active writer/i.test(value)) return '该会话由 Codex 桌面处理，但转发连接尚未建立。请确认电脑端 Codex 已打开后重试。';
+  if (/already has an active writer/i.test(value)) return '此聊天由电脑端 Codex 占用，但当前桌面转发通道不兼容。请在电脑上完成连接修复；本次消息未发送，无需重新配对手机。';
   if (/desktop_thread_busy/.test(value)) return '电脑正在处理此会话，请等待当前回复结束后再发送。';
   if (/desktop_outcome_unknown|desktop_connection_lost/.test(value)) return '电脑连接中断，操作结果待确认。请先查看聊天最新记录，避免重复发送。';
   if (/desktop_unavailable|desktop_read_timeout|no-client-found/.test(value)) return '暂时无法连接该聊天的 Codex 桌面，请在电脑端打开此聊天后重试。';

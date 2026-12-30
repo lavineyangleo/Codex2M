@@ -65,7 +65,7 @@ namespace Codex2M.Setup {
         }
         public static string Install(string root, bool shortcuts, Action<int> progress) {
             root = VerifyRoot(root, false); Directory.CreateDirectory(root);
-            string version = Path.Combine(root, "versions", "build-101");
+            string version = Path.Combine(root, "versions", "build-234");
             string staging = Path.Combine(root, "staging-" + Guid.NewGuid().ToString("N")); Directory.CreateDirectory(staging);
             using (Stream stream = Assembly.GetExecutingAssembly().GetManifestResourceStream("payload.zip")) {
                 if (stream == null) throw new InvalidDataException("安装负载缺失");
@@ -100,7 +100,7 @@ namespace Codex2M.Setup {
                 Shortcut(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Programs), "Codex2M.lnk"), exe);
                 Shortcut(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.DesktopDirectory), "Codex2M.lnk"), exe);
                 using (var key = Registry.CurrentUser.CreateSubKey(UninstallKey)) {
-                    key.SetValue("DisplayName", "Codex2M 电脑端"); key.SetValue("DisplayVersion", "1.0.1 (build 101)"); key.SetValue("Publisher", "lavineleo");
+                    key.SetValue("DisplayName", "Codex2M 电脑端"); key.SetValue("DisplayVersion", "1.0.5 (build 234)"); key.SetValue("Publisher", "lavineleo");
                     key.SetValue("InstallLocation", root); key.SetValue("DisplayIcon", exe); key.SetValue("UninstallString", Quote(uninstall) + " --uninstall");
                     key.SetValue("NoModify", 1); key.SetValue("NoRepair", 1);
                 }

@@ -1,7 +1,6 @@
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { fileURLToPath } from 'node:url';
 
 type WebPaths = {
   repoRoot: string;
@@ -14,12 +13,14 @@ type CacheEntry = {
   value: unknown;
 };
 
-const currentDir = path.dirname(fileURLToPath(import.meta.url));
+const currentDir = process.cwd();
 const repoRoot = process.env.CODEX2M_PROJECT_ROOT
   ? path.resolve(process.env.CODEX2M_PROJECT_ROOT)
-  : path.resolve(currentDir, '..', '..', '..', '..');
+  : currentDir.endsWith(path.join('apps', 'web')) ? path.resolve(currentDir, '../..') : currentDir;
+// Resolve the running user's state here, without tracing the builder's home directory.
+const userHome = process.platform === 'win32' ? process.env.USERPROFILE : process.env.HOME;
 const stateDir = path.resolve(
-  process.env.CODEXBRIDGE_WEB_STATE_DIR ?? process.env.CODEXBRIDGE_STATE_DIR ?? path.join(os.homedir(), '.codexbridge'),
+  process.env.CODEXBRIDGE_WEB_STATE_DIR ?? process.env.CODEXBRIDGE_STATE_DIR ?? path.join(userHome || os.userInfo().homedir, '.codexbridge'),
 );
 const runtimeDir = path.join(stateDir, 'runtime');
 const CACHE_TTL_MS = 3_000;

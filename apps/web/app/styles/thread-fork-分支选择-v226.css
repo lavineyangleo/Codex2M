@@ -1,0 +1,29 @@
+.thread-fork-v226 { --text:var(--g-ink); --panel:var(--g-surface); --muted:var(--g-muted); --border:var(--g-line); --bg:var(--g-bg); --danger:#c54444; color-scheme:light; width:min(480px,calc(100vw - 32px)); max-height:calc(100dvh - 40px); overflow:auto; border:1px solid var(--g-edge); border-radius:26px; padding:22px; color:var(--text); background:var(--panel); backdrop-filter:blur(24px) saturate(130%); box-shadow:0 24px 70px #0003; }
+[data-theme=dark] .thread-fork-v226 { color-scheme:dark; --danger:#fca5a5; }
+.thread-fork-v226::backdrop { background:#1d273350; backdrop-filter:blur(6px); }
+.thread-fork-v226 header,.thread-fork-v226 footer { display:flex; align-items:center; justify-content:space-between; gap:12px; }
+.thread-fork-v226 h2 { margin:0; font-size:18px; }
+.thread-fork-v226 button { font:inherit; color:inherit; cursor:pointer; }
+.thread-fork-v226 header button { display:grid; place-items:center; width:36px; height:36px; border:0; border-radius:50%; background:transparent; }
+.thread-fork-v226 button:disabled { opacity:.5; cursor:default; }
+.thread-fork-v226 button:focus-visible { outline:2px solid var(--muted); outline-offset:2px; }
+.fork-hint-v226,.fork-note-v226 { color:var(--muted); font-size:13px; line-height:1.7; }
+.fork-options-v226 { display:grid; gap:10px; margin:18px 0; }
+.fork-option-v226 { display:flex; border:1px solid var(--border); border-radius:18px; background:rgba(128,145,165,.06); }
+.fork-option-v226[data-selected=true] { background:rgba(128,145,165,.17); border-color:var(--muted); }
+.fork-choice-v226 { display:flex; align-items:center; gap:12px; flex:1; min-width:0; padding:17px 12px; text-align:left; background:transparent; border:0; border-radius:18px; touch-action:pan-y; user-select:none; -webkit-touch-callout:none; }
+.fork-choice-v226>span:first-of-type { flex:1; }
+.fork-choice-v226 strong,.fork-choice-v226 small { display:block; }
+.fork-choice-v226 strong { font-size:15px; }.fork-choice-v226 small { margin-top:6px; font-size:12px; line-height:1.5; color:var(--muted); }
+.fork-info-v226 { flex:0 0 44px; border:0; border-radius:18px; background:transparent; }
+.fork-help-v226 { padding:15px; border-radius:16px; background:rgba(128,145,165,.09); font-size:13px; line-height:1.65; }
+.fork-help-v226 pre { white-space:pre-wrap; font-size:12px; line-height:1.9; font-family:ui-monospace,'Microsoft YaHei',monospace; }
+.fork-help-v226 p { margin-bottom:0; color:var(--muted); }
+.fork-error-v226 { color:var(--danger); font-size:13px; line-height:1.6; }
+.thread-fork-v226 footer { margin-top:20px; justify-content:flex-end; }
+.thread-fork-v226 footer button { min-height:44px; border:1px solid var(--border); background:transparent; border-radius:14px; padding:10px 16px; }
+.thread-fork-v226 footer .fork-confirm-v226 { background:var(--text); color:var(--bg); }
+.fork-progress-v226 { display:flex; align-items:center; gap:8px; font-size:13px; color:var(--muted); }
+.fork-progress-v226 i { width:14px; height:14px; border:2px solid var(--border); border-top-color:var(--muted); border-radius:50%; animation:fork-spin-v226 1s linear infinite; }
+@keyframes fork-spin-v226 { to { transform:rotate(360deg); } }
+@media(prefers-reduced-motion:reduce) { .fork-progress-v226 i { animation:none; } }
