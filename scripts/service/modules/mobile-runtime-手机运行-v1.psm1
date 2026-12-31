@@ -15,6 +15,7 @@
   New-Item -ItemType Directory -Path $runtimeRoot, $mobileRoot -Force | Out-Null
   [pscustomobject]@{
     ProjectRoot = $projectRoot
+    StateRoot = $stateRoot
     RuntimeRoot = $runtimeRoot
     MobileRoot = $mobileRoot
     ConfigPath = Join-Path $runtimeRoot 'mobile-access-v1.json'

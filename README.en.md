@@ -52,6 +52,22 @@ Open the [local login page](http://127.0.0.1:5659/login). An existing local owne
 3. Open [Connect a phone](http://127.0.0.1:5659/connect) on the computer. Scan its QR code with the Android camera or choose an image from the gallery. If you know the computer address, you can also use a pairing code. An optional SOCKS5 relay must be able to reach the service.
 4. If history loads but replies fail, save your desktop work before selecting “修复 Codex 连接” in the Windows app. Switching to shared mode restarts Codex. Use “恢复普通 Codex 连接” to revert.
 
+### Optional: use your own SOCKS5 proxy
+
+Skip this if your phone can reach the computer directly. No shared proxy is provided. This example shows the format only and cannot connect:
+
+```text
+socks5://YOUR_USER:YOUR_PASSWORD@proxy.invalid:1080
+```
+
+Replace `YOUR_USER`, `YOUR_PASSWORD`, `proxy.invalid`, and `1080` with your proxy username, password, host, and port. URL-encode special characters in the username and password, e.g. `@` becomes `%40`.
+
+- **On Android**: open Connection settings → Add connection. Enter the computer's web address, turn off Direct, and enter the proxy details or import your link. Test the connection, save it, then pair by code. Leave both credential fields blank for a proxy without authentication.
+- **Standard pairing**: neither the standard QR code nor the pairing code includes proxy credentials. Select the saved computer on your phone, then scan or enter the code to keep its connection settings.
+- **Optional import**: with an existing SOCKS5 tunnel, the computer owner can save an authenticated link under Settings → Connection settings on Windows or Connect a phone → SOCKS5 settings on the web. To import the credentials, choose “生成含代理信息的二维码” under Settings → Account and devices on Windows or Connect a phone on the web. Only scan this private QR code with your own phone.
+
+The proxy must be able to reach the computer's web address. Saving a link does not create an SSH tunnel or switch an HTTPS connection to SOCKS5. The computer reads the proxy profile only from the active user's state directory. Keep the profile and any QR code containing credentials private.
+
 ## Build the clients
 
 **Windows x64**: Install the dependencies above, Python 3.12, and the .NET Framework 4.8 compiler. Supply your own `cloudflared.exe`, matching `cloudflared-LICENSE.txt`, and `cloudflared-source.txt` under `.codexbridge/desktop/dependencies/`.

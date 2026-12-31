@@ -5,14 +5,26 @@ import { getWebPaths } from './runtime';
 import { mobileAccess } from './mobile-access-外网入口-v1';
 
 function file() { return path.join(getWebPaths().stateDir, 'network/socks5/private-v1.json'); }
-function read(): Record<string, unknown> {
-  const candidates = [file(), path.join(getWebPaths().repoRoot, '.codexbridge/network/socks5/private-v1.json')];
-  const source = candidates.find(candidate => fs.existsSync(candidate));
-  return source ? JSON.parse(fs.readFileSync(source, 'utf8').replace(/^\uFEFF/u, '')) : {};
+// Only the selected instance owns these secrets. Never probe the checkout or parent folders.
+function readPrivateSocks(): Record<string, unknown> {
+  const source = file();
+  return fs.existsSync(source) ? JSON.parse(fs.readFileSync(source, 'utf8').replace(/^\uFEFF/u, '')) : {};
+}
+function rejectExample(host: string, username: string, password: string) {
+  if (/\.invalid\.?$/iu.test(host) || username.toUpperCase() === 'YOUR_USER' || password.toUpperCase() === 'YOUR_PASSWORD') {
+    throw new Error('这只是格式示例，请换成自己的 SOCKS5 服务器、端口、用户名和密码。');
+  }
+}
+export function configuredSocks() {
+  const settings = readPrivateSocks();
+  const { host, port, username, password } = settings;
+  if (typeof host !== 'string' || !host || typeof port !== 'number' || !Number.isInteger(port) || port < 1 || port > 65535 ||
+      typeof username !== 'string' || !username || typeof password !== 'string' || !password) return null;
+  rejectExample(host, username, password);
+  return { host, port, username, password, allowedHost: settings.allowedHost, allowedPort: settings.allowedPort };
 }
 export function socksStatus() {
-  const settings = read();
-  return { configured: Boolean(settings.host), host: settings.host ?? '', port: settings.port ?? null };
+  return { configured: Boolean(configuredSocks()) };
 }
 export function parseSocksLink(value: unknown) {
   if (typeof value !== 'string' || value.length > 4096) throw new Error('请粘贴有效的 SOCKS5 链接。');
@@ -23,15 +35,16 @@ export function parseSocksLink(value: unknown) {
   if (!Number.isInteger(port) || port < 1 || port > 65535) throw new Error('端口必须为 1–65535。');
   let username: string, password: string;
   try { username = decodeURIComponent(url.username); password = decodeURIComponent(url.password); } catch { throw new Error('用户名或密码编码不正确。'); }
+  rejectExample(url.hostname, username, password);
   if (!username || !password || Buffer.byteLength(username) > 255 || Buffer.byteLength(password) > 255) throw new Error('当前扫码接入需要用户名和密码，长度不能超过 255 字节。');
   return { host: url.hostname.replace(/^\[|\]$/gu, ''), port, username, password };
 }
 export function saveSocksLink(link: unknown) {
   const proxy = parseSocksLink(link);
-  const previous = read();
+  const previous = readPrivateSocks();
   const access = mobileAccess();
   const target = access.transport === 'socks5' && access.origin ? new URL(access.origin) : null;
-  const next = { ...previous, ...proxy, ...(target ? { allowedHost: target.hostname, allowedPort: Number(target.port || 80) } : {}) };
+  const next = { ...previous, ...proxy, ...(target ? { allowedHost: target.hostname, allowedPort: Number(target.port || (target.protocol === 'https:' ? 443 : 80)) } : {}) };
   fs.mkdirSync(path.dirname(file()), { recursive: true });
   const temporary = `${file()}.${randomUUID()}.tmp`;
   try { fs.writeFileSync(temporary, JSON.stringify(next, null, 2), { mode: 0o600 }); fs.renameSync(temporary, file()); }

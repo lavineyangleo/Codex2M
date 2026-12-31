@@ -10,6 +10,10 @@ coverage/
 *.tsbuildinfo
 .telegram-inbox/
 .codexbridge/
+# Keep local tunnel profiles and SSH material out of source snapshots.
+**/socks5/private-v1.json*
+**/socks5/tunnel-ed25519*
+**/socks5/known_hosts*
 .codex2m-attachments/
 reports/
 reference/

@@ -178,7 +178,6 @@ compile_cs(stage / 'Uninstall.exe', installer_sources)
 # Exact sensitive values are checked without logging them; only runtime allowlisted paths are packaged.
 secrets = []
 public_metadata = json.loads((ROOT / 'config/product-release-产品发布信息-v1.json').read_text(encoding='utf-8'))
-public_identifiers = {public_metadata[k] for k in ('productName', 'authorDisplayName', 'authorGithubUrl', 'repositoryUrl', 'releaseVersion')}
 env = ROOT / 'apps/web/.env.local'
 if env.exists():
     for line in env.read_text(encoding='utf-8-sig').splitlines():
@@ -186,9 +185,7 @@ if env.exists():
         key, value = line.split('=', 1)
         if any(word in key.upper() for word in ('PASSWORD', 'SECRET', 'TOKEN', 'API_KEY')):
             value = value.strip().strip('\"\'')
-            # Public product/author text remains public even if an operator reused
-            # it as a local password. The credential configuration itself is never copied.
-            if len(value) >= 8 and value not in public_identifiers: secrets.append(value.encode())
+            if len(value) >= 8: secrets.extend((value.encode(), value.encode('utf-16le')))
 for name in ('password.txt',):
     file = ROOT / '.codexbridge/android/signing' / name
     if file.exists(): secrets.append(file.read_bytes().strip())
@@ -201,7 +198,9 @@ for location in (ROOT, Path.home()):
             variant = json.dumps(variant, ensure_ascii=False)[1:-1]
 for file in files:
     parts = file.relative_to(stage).parts
-    assert not any(p in ('.codexbridge', '.codex2m-attachments', '.git', 'known_hosts') or p.startswith('.env') for p in parts), str(file)
+    if any(p.lower() in ('.codexbridge', '.codex2m-attachments', '.git') or
+           p.lower().startswith(('.env', 'private-v1.json', 'known_hosts', 'tunnel-ed25519')) for p in parts):
+        raise ValueError('Private runtime file in staged payload')
     assert file.suffix.lower() not in ('.jks', '.keystore', '.sqlite', '.sqlite-wal', '.p12', '.pfx', '.pem', '.key', '.db'), str(file)
     data = file.read_bytes()
     if any(value in data for value in build_paths):

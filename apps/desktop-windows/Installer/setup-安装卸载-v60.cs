@@ -100,7 +100,7 @@ namespace Codex2M.Setup {
                 Shortcut(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Programs), "Codex2M.lnk"), exe);
                 Shortcut(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.DesktopDirectory), "Codex2M.lnk"), exe);
                 using (var key = Registry.CurrentUser.CreateSubKey(UninstallKey)) {
-                    key.SetValue("DisplayName", "Codex2M 电脑端"); key.SetValue("DisplayVersion", "1.0.5 (build 234)"); key.SetValue("Publisher", "lavineleo");
+                    key.SetValue("DisplayName", "Codex2M 电脑端"); key.SetValue("DisplayVersion", "1.0.5 (build 234)"); key.SetValue("Publisher", "lavineyangleo");
                     key.SetValue("InstallLocation", root); key.SetValue("DisplayIcon", exe); key.SetValue("UninstallString", Quote(uninstall) + " --uninstall");
                     key.SetValue("NoModify", 1); key.SetValue("NoRepair", 1);
                 }

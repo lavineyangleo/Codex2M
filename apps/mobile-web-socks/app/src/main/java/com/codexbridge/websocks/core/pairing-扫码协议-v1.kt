@@ -53,19 +53,21 @@ object PairingLinks {
 
     fun profile(invitation: PairingInvitation, existing: TunnelProfile?): TunnelProfile {
         val base = profile(invitation.origin, existing)
-        val proxy = invitation.proxy ?: return TunnelProfile(base.id, base.name, base.webUrl, true, "", 1080, "", "").validate()
+        // A plain pairing QR authorizes a session, not a change to the saved route.
+        val proxy = invitation.proxy ?: return base
         return TunnelProfile(base.id, base.name, base.webUrl, false,
             proxy.host, proxy.port, proxy.username, proxy.password).validate()
     }
 
     fun profile(targetOrigin: String, existing: TunnelProfile?): TunnelProfile {
         val target = origin(targetOrigin)
+        val saved = existing?.takeIf { origin(it.webUrl) == target }
         return TunnelProfile(
-            id = if (existing != null && origin(existing.webUrl) == target) existing.id else java.util.UUID.randomUUID().toString(),
-            name = if (existing != null && origin(existing.webUrl) == target) existing.name else "电脑 · ${URI(target).host}",
-            webUrl = "$target/sessions", direct = existing?.direct ?: true,
-            proxyHost = existing?.proxyHost ?: "", proxyPort = existing?.proxyPort ?: 1080,
-            username = existing?.username ?: "", password = existing?.password ?: ""
+            id = saved?.id ?: java.util.UUID.randomUUID().toString(),
+            name = saved?.name ?: "电脑 · ${URI(target).host}",
+            webUrl = "$target/sessions", direct = saved?.direct ?: true,
+            proxyHost = saved?.proxyHost ?: "", proxyPort = saved?.proxyPort ?: 1080,
+            username = saved?.username ?: "", password = saved?.password ?: ""
         ).validate()
     }
 }

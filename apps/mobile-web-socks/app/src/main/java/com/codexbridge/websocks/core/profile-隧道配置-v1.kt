@@ -29,7 +29,7 @@ class TunnelProfile(
         require(url.port == -1 || url.port in 1..65535) { "网页端口必须在 1–65535 之间" }
         normalizeHost(url.host)
         if (!direct) {
-            normalizeHost(proxyHost)
+            rejectExample(normalizeHost(proxyHost), username, password)
             require(proxyPort in 1..65535) { "SOCKS5 端口必须在 1–65535 之间" }
             require(username.toByteArray(Charsets.UTF_8).size <= 255 && password.toByteArray(Charsets.UTF_8).size <= 255) {
                 "SOCKS5 账号与密码各自不能超过 255 个 UTF-8 字节"
@@ -49,6 +49,15 @@ class TunnelProfile(
     override fun toString(): String = "TunnelProfile($id, direct=$direct)"
 
     companion object {
+        const val SOCKS_EXAMPLE = "socks5://YOUR_USER:YOUR_PASSWORD@proxy.invalid:1080"
+
+        private fun rejectExample(host: String, user: String, password: String) {
+            require(!host.endsWith(".invalid", ignoreCase = true) &&
+                !user.equals("YOUR_USER", ignoreCase = true) && !password.equals("YOUR_PASSWORD", ignoreCase = true)) {
+                "这只是格式示例，请换成自己的 SOCKS5 服务器、端口和认证信息。"
+            }
+        }
+
         fun normalizeHost(raw: String): String {
             val host = raw.trim().removePrefix("[").removeSuffix("]")
             require(host.isNotBlank() && host.length <= 253 && host.none { it.isWhitespace() || it in "/@?#\\%" }) {
@@ -73,7 +82,9 @@ class TunnelProfile(
             val parts = uri.rawUserInfo?.split(':', limit = 2)
             require(parts == null || parts.size == 2) { "认证链接需要用户名与密码" }
             fun decode(s: String) = URLDecoder.decode(s.replace("+", "%2B"), "UTF-8")
-            return ProxyAddress(normalizeHost(uri.host), port, parts?.get(0)?.let(::decode) ?: "", parts?.get(1)?.let(::decode) ?: "")
+            val proxy = ProxyAddress(normalizeHost(uri.host), port, parts?.get(0)?.let(::decode) ?: "", parts?.get(1)?.let(::decode) ?: "")
+            rejectExample(proxy.host, proxy.username, proxy.password)
+            return proxy
         }
     }
 }

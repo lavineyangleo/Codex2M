@@ -28,7 +28,7 @@ namespace Codex2M.Desktop {
             var import = new Button { Text = "一键识别", Dock = DockStyle.Fill };
             importRow.Controls.Add(socksLink); importRow.Controls.Add(import); Add(panel,"SOCKS5 链接",importRow);
             Add(panel,"服务器",socksHost); Add(panel,"SOCKS5 端口",socksPort); Add(panel,"用户名",socksUser); Add(panel,"密码",socksPassword); Add(panel,"备注",socksName);
-            socksHint.Text = "粘贴 socks5://用户名:密码@服务器:端口#备注，再点击一键识别。";
+            socksHint.Text = "格式示例：" + SocksProfile.Example + "\n请填写自己的代理信息，或粘贴自己的链接后点「一键识别」。";
             panel.Controls.Add(socksHint); panel.SetColumnSpan(socksHint,2);
             import.Click += (sender,args) => {
                 try { var proxy = SocksProfile.Parse(socksLink.Text); socksHost.Text=proxy.Host; socksPort.Value=proxy.Port; socksUser.Text=proxy.Username; socksPassword.Text=proxy.Password; socksName.Text=proxy.Name; socksLink.Clear(); socksHint.Text="识别成功，请点击保存设置。SSH 配置保持不变。"; }

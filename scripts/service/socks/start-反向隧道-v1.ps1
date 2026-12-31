@@ -1,8 +1,12 @@
 ﻿param([switch]$Supervise)
 $ErrorActionPreference = 'Stop'
 $root = [IO.Path]::GetFullPath((Join-Path $PSScriptRoot '../../..'))
-$state = Join-Path $root '.codexbridge/network/socks5'
+Import-Module (Join-Path $root 'scripts/service/modules/mobile-runtime-手机运行-v1.psm1') -Force
+$state = Join-Path (Get-MobileRuntime).StateRoot 'network/socks5'
 $settingsPath = Join-Path $state 'private-v1.json'
+if (-not (Test-Path -LiteralPath $settingsPath -PathType Leaf)) {
+  throw 'Configure your own SOCKS5 relay and SSH tunnel in your private state directory first.'
+}
 if ((Get-Content -LiteralPath $settingsPath -Raw -Encoding UTF8 | ConvertFrom-Json).desktopManaged) {
   Write-Output 'Tunnel is managed by Codex2M desktop.'
   return
@@ -17,7 +21,6 @@ if (-not $mutex.WaitOne(0)) { $mutex.Dispose(); return }
 $sshProcess = $null
 try {
   $PID | Set-Content (Join-Path $state 'supervisor.pid')
-  Import-Module (Join-Path $root 'scripts/service/modules/mobile-runtime-手机运行-v1.psm1') -Force
   while ($true) {
     try {
       $settings = Get-Content -LiteralPath $settingsPath -Raw -Encoding UTF8 | ConvertFrom-Json

@@ -20,7 +20,7 @@ namespace Codex2M.Desktop {
         string pairingId, pairingOrigin;
         string pairingError = "";
         DateTime expires;
-        bool generating, initialQr = true;
+        bool generating, sharingSocks, initialQr = true;
         readonly Label connectionPlaceholder = new Label { Text="正在准备手机连接…", Dock=DockStyle.Fill, TextAlign=ContentAlignment.MiddleCenter, BackColor=Color.White, ForeColor=Color.Gray };
         readonly ProgressBar connectionProgress = new ProgressBar { Dock=DockStyle.Bottom, Height=10, Style=ProgressBarStyle.Marquee, MarqueeAnimationSpeed=30 };
         ContextMenuStrip settingsMenu;
@@ -60,6 +60,8 @@ namespace Codex2M.Desktop {
             var accountMenu = new ToolStripMenuItem("账号与设备");
             accountMenu.DropDownItems.Add("登录账号", null, (s,e) => LoginInfo());
             accountMenu.DropDownItems.Add("配对与设备管理", null, (s,e) => Open("/connect"));
+            var proxyQr = accountMenu.DropDownItems.Add("生成含代理信息的二维码", null, (s,e) => GenerateQr(true));
+            accountMenu.DropDownOpening += (s,e) => { proxyQr.Visible = host.Config.TunnelEnabled; };
             settingsMenu.Items.Add(accountMenu);
             settingsMenu.Items.Add("检查更新", null, (s,e) => CheckUpdates());
             var moreMenu = new ToolStripMenuItem("更多");
@@ -73,7 +75,7 @@ namespace Codex2M.Desktop {
             moreMenu.DropDownItems.Add(new ToolStripSeparator());
             var startup = new ToolStripMenuItem("登录 Windows 时启动") { Checked = Startup.Enabled, CheckOnClick = true };
             startup.Click += (s,e) => { try { Startup.Set(startup.Checked); } catch (Exception ex) { startup.Checked = Startup.Enabled; Error(ex); } }; moreMenu.DropDownItems.Add(startup);
-            moreMenu.DropDownItems.Add("关于 · v" + LocalStore.Version + " / " + LocalStore.Build, null, (s,e) => MessageBox.Show(this, "Codex2M\nv" + LocalStore.Version + " · 构建 " + LocalStore.Build + "\n作者：lavineleo", "关于"));
+            moreMenu.DropDownItems.Add("关于 · v" + LocalStore.Version + " / " + LocalStore.Build, null, (s,e) => MessageBox.Show(this, "Codex2M\nv" + LocalStore.Version + " · 构建 " + LocalStore.Build + "\n作者：lavineyangleo", "关于"));
             moreMenu.DropDownItems.Add("退出电脑服务", null, (s,e) => Quit());
             settingsMenu.Opening += (s,e) => { foreach (ToolStripItem item in settingsMenu.Items) item.Enabled = !generating && !changing; stopItem.Enabled = !generating && !changing && (host.OwnsWeb || host.OwnsTunnel); };
             settingsButton.Click += (s,e) => settingsMenu.Show(settingsButton, new Point(0,settingsButton.Height));
@@ -124,19 +126,25 @@ namespace Codex2M.Desktop {
                         string status = Convert.ToString(state["status"]);
                         if (status == "used") ClearQr("手机已连接，可以开始聊天");
                         else if (status != "ready") ClearQr("二维码已失效，请刷新");
-                        else pairingHint.Text = "用 Codex2M APP 扫码 · " + Math.Ceiling((expires - DateTime.UtcNow).TotalMinutes) + " 分钟内有效";
+                        else pairingHint.Text = PairingHint() + " · " + Math.Ceiling((expires - DateTime.UtcNow).TotalMinutes) + " 分钟内有效";
                     }
                 }
             } catch (Exception e) { if (!exiting) detail.Text = e.Message; } finally { polling = false; }
+        }
+        string PairingHint() {
+            if (sharingSocks) return "含代理账号和密码，仅供自己的手机扫描";
+            return host.Config.TunnelEnabled ? "普通配对，请在 APP 选好自己的代理" : "用 Codex2M APP 扫码连接";
         }
         void ClearQr(string hint) {
             connectionPlaceholder.Visible=true; connectionPlaceholder.Text=hint;
             pairingId = null; pairingCode.Text = customCode ?? "— — —";
             var old = qr.Image; qr.Image = null; if (old != null) old.Dispose();
-            pairingHint.Text = hint; refreshQr.Text = "刷新二维码";
+            sharingSocks = false;
+            pairingHint.Text = hint; refreshQr.Text = host.Config.TunnelEnabled ? "刷新普通二维码和配对码" : "刷新二维码";
         }
-        async void GenerateQr() {
+        async void GenerateQr(bool userRequested = false) {
             if (generating || exiting) return;
+            bool shareProxy = host.Config.TunnelEnabled && userRequested;
             pairingError = ""; generating = true; connectionProgress.Visible=true; refreshQr.Enabled = false; ClearQr("正在生成二维码…");
             try {
                 await host.StartWeb();
@@ -145,10 +153,11 @@ namespace Codex2M.Desktop {
                 while(host.Connecting && !exiting) await Task.Delay(250);
                 if(exiting) return;
                 if (pairing == null) pairing = new DesktopPairing(host.Origin);
-                var data = await pairing.Request("/api/pairing", true);
+                var data = await pairing.Request("/api/pairing", true, "POST", LocalStore.Json.Serialize(new { includeSocks = shareProxy }));
                 if (exiting) return;
-                string image = data.ContainsKey("apkQrDataUrl") ? Convert.ToString(data["apkQrDataUrl"]) : null;
-                if (String.IsNullOrEmpty(image)) image = Convert.ToString(data["qrDataUrl"]);
+                if (shareProxy && (!data.ContainsKey("apkIncludesSocks") || !Convert.ToBoolean(data["apkIncludesSocks"])))
+                    throw new InvalidOperationException("请检查自己的 SOCKS5 设置及手机访问地址后再生成二维码。");
+                string image = Convert.ToString(data[shareProxy ? "apkQrDataUrl" : "qrDataUrl"]);
                 using (var bytes = new MemoryStream(Convert.FromBase64String(image.Substring(image.IndexOf(',') + 1))))
                 using (var decoded = Image.FromStream(bytes)) qr.Image = new Bitmap(decoded);
                 initialQr=false; connectionPlaceholder.Visible=false;
@@ -156,7 +165,8 @@ namespace Codex2M.Desktop {
                 string code = customCode ?? Convert.ToString(data["code"]);
                 pairingCode.Text = code.Length == 6 ? code.Substring(0,3) + " " + code.Substring(3) : code;
                 expires = new DateTime(1970,1,1,0,0,0,DateTimeKind.Utc).AddMilliseconds(Convert.ToDouble(data["expiresAt"]));
-                pairingHint.Text = String.IsNullOrEmpty(Convert.ToString(data["apkQrDataUrl"])) ? "普通配对码 · 隧道配置请在 APP 内设置" : "用 Codex2M APP 扫码连接";
+                sharingSocks = shareProxy;
+                pairingHint.Text = PairingHint();
             } catch (Exception error) { if (!exiting) { ClearQr("连接暂不可用"); pairingError = error.Message; detail.Text = error.Message; } }
             finally { generating = false; if (!exiting) { connectionProgress.Visible=false; refreshQr.Enabled = true; } }
         }
@@ -204,7 +214,8 @@ namespace Codex2M.Desktop {
         void EditSettings() {
             if (generating || changing) return;
             using (var settings = new ConnectionSettings(host.Config)) if (settings.ShowDialog(this) == DialogResult.OK) {
-                initialQr=true; ClearQr("正在应用连接设置…"); pairing = null; host.Dispose(); host = new HostServices(AppDomain.CurrentDomain.BaseDirectory, LocalStore.Load(), LocalStore.Root);
+                initialQr=true; pairing = null; host.Dispose(); host = new HostServices(AppDomain.CurrentDomain.BaseDirectory, LocalStore.Load(), LocalStore.Root);
+                ClearQr("正在应用连接设置…");
                 Run(async () => { await host.StartWeb(); await host.TickTunnel(); });
             }
         }

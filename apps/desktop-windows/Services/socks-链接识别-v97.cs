@@ -5,6 +5,7 @@ using System.Collections.Generic;
 
 namespace Codex2M.Desktop {
     public sealed class SocksProfile {
+        public const string Example = "socks5://YOUR_USER:YOUR_PASSWORD@proxy.invalid:1080";
         public string Host, Username, Password, Name;
         public int Port;
         public static SocksProfile Parse(string text) {
@@ -21,6 +22,10 @@ namespace Codex2M.Desktop {
             result.Validate(); return result;
         }
         public void Validate() {
+            if ((Host ?? "").TrimEnd('.').EndsWith(".invalid", StringComparison.OrdinalIgnoreCase)
+                || String.Equals(Username, "YOUR_USER", StringComparison.OrdinalIgnoreCase)
+                || String.Equals(Password, "YOUR_PASSWORD", StringComparison.OrdinalIgnoreCase))
+                throw new ArgumentException("这只是格式示例，请换成自己的 SOCKS5 服务器、端口、用户名和密码。");
             if (Uri.CheckHostName(Host ?? "") == UriHostNameType.Unknown || Port < 1 || Port > 65535
                 || String.IsNullOrEmpty(Username) || String.IsNullOrEmpty(Password)
                 || Encoding.UTF8.GetByteCount(Username) > 255 || Encoding.UTF8.GetByteCount(Password) > 255)
@@ -41,8 +46,11 @@ namespace Codex2M.Desktop {
             Validate(); var data = Read(settings);
             data["host"] = Host; data["port"] = Port; data["username"] = Username; data["password"] = Password; data["name"] = Name ?? "";
             Uri target;
-            if (Uri.TryCreate(settings.MobileOrigin,UriKind.Absolute,out target) && target.Scheme == "http" && target.Host.StartsWith("10.")) {
+            if (Uri.TryCreate(settings.MobileOrigin,UriKind.Absolute,out target) && String.IsNullOrEmpty(target.UserInfo)
+                && (target.Scheme == "https" || (target.Scheme == "http" && target.Host.StartsWith("10.")))) {
                 data["allowedHost"] = target.Host; data["allowedPort"] = target.Port;
+            } else {
+                data.Remove("allowedHost"); data.Remove("allowedPort");
             }
             LocalStore.AtomicWrite(FileName(settings),LocalStore.Json.Serialize(data));
         }

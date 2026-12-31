@@ -100,7 +100,6 @@ compile_cs(stage / 'Uninstall.exe', installer_sources)
 # Exact sensitive values are checked without logging them; only runtime allowlisted paths are packaged.
 secrets = []
 public_metadata = json.loads((ROOT / 'config/product-release-产品发布信息-v1.json').read_text(encoding='utf-8'))
-public_identifiers = {public_metadata[k] for k in ('productName', 'authorDisplayName', 'authorGithubUrl', 'repositoryUrl', 'releaseVersion')}
 env = ROOT / 'apps/web/.env.local'
 if env.exists():
     for line in env.read_text(encoding='utf-8-sig').splitlines():
@@ -108,9 +107,7 @@ if env.exists():
         key, value = line.split('=', 1)
         if any(word in key.upper() for word in ('PASSWORD', 'SECRET', 'TOKEN', 'API_KEY')):
             value = value.strip().strip('\"\'')
-            # Public product/author text remains public even if an operator reused
-            # it as a local password. The credential configuration itself is never copied.
-            if len(value) >= 8 and value not in public_identifiers: secrets.append(value.encode())
+            if len(value) >= 8: secrets.extend((value.encode(), value.encode('utf-16le')))
 for name in ('password.txt',):
     file = ROOT / '.codexbridge/android/signing' / name
     if file.exists(): secrets.append(file.read_bytes().strip())

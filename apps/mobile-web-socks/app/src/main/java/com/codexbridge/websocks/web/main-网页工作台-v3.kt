@@ -197,7 +197,9 @@ class MainActivity : Activity() {
                 inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_PASSWORD
                 importantForAutofill = View.IMPORTANT_FOR_AUTOFILL_NO_EXCLUDE_DESCENDANTS
             }
-            AlertDialog.Builder(this).setTitle("导入 SOCKS5").setView(entry)
+            AlertDialog.Builder(this).setTitle("导入 SOCKS5")
+                .setMessage("格式示例：\n${TunnelProfile.SOCKS_EXAMPLE}\n\n请粘贴自己的代理链接。无需认证时可省略用户名和密码。")
+                .setView(entry)
                 .setPositiveButton("导入") { _, _ ->
                     try {
                         val p = TunnelProfile.importSocks(entry.text.toString())

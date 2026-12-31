@@ -76,7 +76,7 @@ class PairingHome(
         tools.addView(glass.button("连接设置", action = settings), LinearLayout.LayoutParams(0, -2, 1f).apply { rightMargin = dp(8) })
         tools.addView(glass.button("检查更新", action = update), LinearLayout.LayoutParams(0, -2, 1f).apply { leftMargin = dp(8) })
         content.addView(tools)
-        content.addView(text("Codex2M v${com.codexbridge.websocks.BuildConfig.PRODUCT_VERSION} · lavineleo", 12f).apply { gravity = android.view.Gravity.CENTER; setPadding(0, dp(28), 0, 0) })
+        content.addView(text("Codex2M v${com.codexbridge.websocks.BuildConfig.PRODUCT_VERSION} · lavineyangleo", 12f).apply { gravity = android.view.Gravity.CENTER; setPadding(0, dp(28), 0, 0) })
     }
     private fun codeDialog(webUrl: String) {
         val panel = LinearLayout(activity).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(22), dp(8), dp(22), 0) }
