@@ -1,7 +1,5 @@
 import { findDuplicate, duplicatePrompt, confirmDuplicate, articleFingerprint } from '@/lib/server/knowledge-duplicates-重复审核-v196';
 import { POST as organizeArticle } from '../files/organize/route';
-import { downloadDoiPapers } from '@/lib/server/doi-论文下载-v179';
-import { downloadArxivPapers } from '@/lib/server/arxiv-文献下载-v170';
 import fs from 'node:fs';
 import path from 'node:path';
 import { NextResponse } from 'next/server';
@@ -116,13 +114,10 @@ async function saveArticle(request: Request) {
     while (fs.existsSync(articleDir)) articleDir = path.join(target, `${stem} (${suffix++})`);
     fs.mkdirSync(articleDir);
     const images = await saveArticleImages(body, articleDir, name);
-    const papers = await downloadArxivPapers(body, articleDir, name);
-    const doiPapers = await downloadDoiPapers(body, articleDir);
-    papers.saved.push(...doiPapers.saved); papers.failed.push(...doiPapers.failed);
-    const markdown = [`# ${article.title?.trim() || '微信文章'}`, '', `来源：${article.url || url}`, article.author ? `作者：${article.author}` : '', article.publishedAt ? `发布时间：${article.publishedAt}` : '', '', '---', '', images.html, papers.saved.length ? '\n## 引用文献（本地 PDF）\n' + papers.saved.map(p => `[${p.id.startsWith('10.') ? 'DOI' : 'arXiv'}:${p.id}](${p.file})`).join('\n\n') : '', papers.failed.length ? '\n文献下载失败：' + papers.failed.join('；') : ''].filter(Boolean).join('\n');
+    const markdown = [`# ${article.title?.trim() || '微信文章'}`, '', `来源：${article.url || url}`, article.author ? `作者：${article.author}` : '', article.publishedAt ? `发布时间：${article.publishedAt}` : '', '', '---', '', images.html].filter(Boolean).join('\n');
     fs.writeFileSync(path.join(articleDir, `${stem}.md`), Buffer.from(markdown, 'utf8'));
     fs.writeFileSync(path.join(articleDir, `${stem}.md.meta.json`), JSON.stringify({sourceUrl:article.url || url, extractionMethod:article.extractionMethod || 'remote-wechat-api', imageCount:images.count, contentFingerprint:articleFingerprint(body), repeatCount:0, importanceWeight:1, addedAt:new Date().toISOString()},null,2),'utf8');
-    return NextResponse.json({ ok: true, ...await organizeSavedArticle(path.relative(target, path.join(articleDir, `${stem}.md`))), format, imageCount: images.count, paperCount: papers.saved.length, paperFailures: papers.failed });
+    return NextResponse.json({ ok: true, ...await organizeSavedArticle(path.relative(target, path.join(articleDir, `${stem}.md`))), format, imageCount: images.count });
   }
   const data = Buffer.from(await response.arrayBuffer());
   const ext = format === 'pdf' || contentType.includes('pdf') ? '.pdf' : '.md';

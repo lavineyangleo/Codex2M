@@ -17,10 +17,8 @@ import {
   uploadVideoToWeixin,
 } from './cdn/upload.js';
 import type { WeixinOfficialApiOptions } from './api.js';
-import { normalizeStillImageForWeixin, transcodeStillImageJpeg } from './media/thumbnail.js';
 
 const MAX_WEIXIN_IMAGE_BYTES = 200 * 1024;
-const TARGET_WEIXIN_IMAGE_BYTES = 190 * 1024;
 
 export async function sendWeixinMediaFile(params: {
   filePath: string;
@@ -76,15 +74,22 @@ export async function sendWeixinMediaFile(params: {
       return attachCaptionResult(mediaResult, params);
     }
 
-    if (mime.startsWith('image/')) {
-      return await sendWeixinImageFile({
+    // Preserve the original bytes. Send large or unsupported images as files.
+    if ((mime === 'image/jpeg' || mime === 'image/png')
+        && (await fs.stat(materialized.filePath)).size <= MAX_WEIXIN_IMAGE_BYTES) {
+      const uploaded = await uploadFileToWeixin({
         filePath: materialized.filePath,
-        to: params.to,
-        text: params.text,
-        opts: params.opts,
-        uploadOpts,
+        toUserId: params.to,
+        opts: uploadOpts,
         cdnBaseUrl: params.cdnBaseUrl,
       });
+      const result = await sendImageMessageWeixin({
+        to: params.to,
+        text: '',
+        uploaded,
+        opts: params.opts,
+      });
+      return attachCaptionResult(result, params);
     }
 
     const fileName = path.basename(materialized.filePath);
@@ -111,138 +116,6 @@ export async function sendWeixinMediaFile(params: {
     return attachCaptionResult(mediaResult, params);
   } finally {
     await materialized.cleanup?.();
-  }
-}
-
-async function sendWeixinImageFile(params: {
-  filePath: string;
-  to: string;
-  text: string;
-  opts: WeixinOfficialApiOptions & { contextToken?: string | null };
-  uploadOpts: WeixinOfficialApiOptions;
-  cdnBaseUrl: string;
-}): Promise<{
-  messageId: string;
-  captionMessageId?: string | null;
-  captionError?: string | null;
-  captionErrorCode?: number | null;
-}> {
-  debugWeixinMedia('send_media_image_begin', {
-    toUserId: params.to,
-    filePath: params.filePath,
-    captionPreview: truncateDebugText(params.text, 120),
-  });
-  const uploadInput = await prepareImageUploadInputForWeixin(params.filePath);
-  try {
-    debugWeixinMedia('send_media_upload_input', {
-      toUserId: params.to,
-      originalPath: uploadInput.originalPath,
-      uploadPath: uploadInput.filePath,
-      originalSizeBytes: uploadInput.originalSizeBytes,
-      uploadSizeBytes: uploadInput.uploadSizeBytes,
-      transcodedToJpeg: uploadInput.transcodedToJpeg,
-      normalized: uploadInput.normalized,
-    });
-    const uploaded = await uploadFileToWeixin({
-      filePath: uploadInput.filePath,
-      toUserId: params.to,
-      opts: params.uploadOpts,
-      cdnBaseUrl: params.cdnBaseUrl,
-    });
-    debugWeixinMedia('send_media_image_uploaded', {
-      toUserId: params.to,
-      uploadPath: uploadInput.filePath,
-      filekey: uploaded.filekey,
-      fileSize: uploaded.fileSize,
-      fileSizeCiphertext: uploaded.fileSizeCiphertext,
-      durationMs: uploaded.durationMs,
-      hasThumb: Boolean(uploaded.thumb),
-    });
-    const mediaResult = await sendImageMessageWeixin({
-      to: params.to,
-      text: '',
-      uploaded,
-      opts: params.opts,
-    });
-    debugWeixinMedia('send_media_image_sent', {
-      toUserId: params.to,
-      uploadPath: uploadInput.filePath,
-      messageId: mediaResult.messageId,
-    });
-    return attachCaptionResult(mediaResult, params);
-  } finally {
-    await uploadInput.cleanup?.();
-  }
-}
-
-async function prepareImageUploadInputForWeixin(filePath: string): Promise<{
-  originalPath: string;
-  filePath: string;
-  originalSizeBytes: number;
-  uploadSizeBytes: number;
-  transcodedToJpeg: boolean;
-  normalized: boolean;
-  cleanup?: (() => Promise<void>) | null;
-}> {
-  debugWeixinMedia('prepare_image_upload_input_start', {
-    filePath,
-  });
-  const originalStat = await fs.stat(filePath);
-  const transcoded = await transcodeStillImageJpeg(filePath);
-  if (!transcoded) {
-    throw new Error(`failed to transcode image to JPEG for Weixin upload: ${filePath}`);
-  }
-  try {
-    const transcodedStat = await fs.stat(transcoded.filePath);
-    debugWeixinMedia('prepare_image_upload_transcoded', {
-      originalPath: filePath,
-      transcodedPath: transcoded.filePath,
-      originalSizeBytes: originalStat.size,
-      transcodedSizeBytes: transcodedStat.size,
-    });
-    if (transcodedStat.size <= MAX_WEIXIN_IMAGE_BYTES) {
-      return {
-        originalPath: filePath,
-        filePath: transcoded.filePath,
-        originalSizeBytes: originalStat.size,
-        uploadSizeBytes: transcodedStat.size,
-        transcodedToJpeg: true,
-        normalized: false,
-        cleanup: transcoded.cleanup,
-      };
-    }
-
-    const normalized = await normalizeStillImageForWeixin(transcoded.filePath, {
-      maxBytes: MAX_WEIXIN_IMAGE_BYTES,
-      targetBytes: TARGET_WEIXIN_IMAGE_BYTES,
-    });
-    if (!normalized) {
-      throw new Error(`failed to normalize image for Weixin upload: ${filePath}`);
-    }
-    const normalizedStat = await fs.stat(normalized.filePath);
-    debugWeixinMedia('prepare_image_upload_normalized', {
-      originalPath: filePath,
-      transcodedPath: transcoded.filePath,
-      normalizedPath: normalized.filePath,
-      normalizedSizeBytes: normalizedStat.size,
-      targetBytes: TARGET_WEIXIN_IMAGE_BYTES,
-      maxBytes: MAX_WEIXIN_IMAGE_BYTES,
-    });
-    return {
-      originalPath: filePath,
-      filePath: normalized.filePath,
-      originalSizeBytes: originalStat.size,
-      uploadSizeBytes: normalizedStat.size,
-      transcodedToJpeg: true,
-      normalized: true,
-      cleanup: async () => {
-        await normalized.cleanup?.();
-        await transcoded.cleanup?.();
-      },
-    };
-  } catch (error) {
-    await transcoded.cleanup?.();
-    throw error;
   }
 }
 

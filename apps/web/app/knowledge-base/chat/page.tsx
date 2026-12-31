@@ -15,7 +15,7 @@ export default async function ArticleChatPage({searchParams}:{searchParams:Promi
     title=path.basename(file,path.extname(file));
   }catch{return <main className="knowledge-page"><p role="alert">文章不存在或不可访问。</p><Link href="/knowledge-base">返回知识库</Link></main>;}
   return <main className="knowledge-chat-page-v256">
-    <header className="knowledge-chat-page-title-v256"><Link href={`/knowledge-base/article?path=${encodeURIComponent(article)}`}>← 文章与论文</Link><h1 title={title}>{title}</h1></header>
+    <header className="knowledge-chat-page-title-v256"><Link href={`/knowledge-base/article?path=${encodeURIComponent(article)}`}>← 返回文章</Link><h1 title={title}>{title}</h1></header>
     <ArticleChat article={article}/>
   </main>;
 }

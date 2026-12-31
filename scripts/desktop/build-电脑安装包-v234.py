@@ -27,7 +27,7 @@ csc = Path(os.environ['WINDIR']) / 'Microsoft.NET/Framework64/v4.0.30319/csc.exe
 
 def copy_tree(source, target):
     def ignored(folder, names):
-        return [n for n in names if n in ('.git', '.codexbridge', '.codex2m-attachments', '.pnpm', '.cache', 'ffmpeg-static', 'ffprobe-static', 'test', 'tests', '__tests__', '.bin', '@types')
+        return [n for n in names if n in ('.git', '.codexbridge', '.codex2m-attachments', '.pnpm', '.cache', 'test', 'tests', '__tests__', '.bin', '@types')
                 or n.startswith('.env') or n.endswith(('.tsbuildinfo', '.log', '.nft.json'))]
     shutil.copytree(source, target, dirs_exist_ok=True, ignore=ignored)
 
@@ -171,9 +171,6 @@ service_dir.mkdir(parents=True, exist_ok=True)
 for script in ('connect-桌面共享连接-v234.ps1', 'shared-desktop-共享会话-v229.cjs', 'probe-共享连接-v234.cjs', 'persist-共享启动-v235.ps1', 'launch-共享桌面-v235.ps1'):
     shutil.copy2(ROOT / 'scripts/service' / script, service_dir / script)
 sources = [p for group in ('Core', 'Services', 'UI') for p in (ROOT / 'apps/desktop-windows' / group).glob('*.cs')]
-papers = runtime / 'scripts/papers'
-papers.mkdir(parents=True, exist_ok=True)
-shutil.copy2(ROOT / 'scripts/papers/download-本机论文-v247.py', papers)
 compile_cs(stage / 'Codex2M.exe', sources)
 installer_sources = list((ROOT / 'apps/desktop-windows/Installer').glob('*.cs'))
 compile_cs(stage / 'Uninstall.exe', installer_sources)

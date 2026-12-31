@@ -34,7 +34,7 @@ export function findDuplicate(root: string, url: string, content='') {
     const source=/\.(md|markdown)$/i.test(file) ? fs.readFileSync(file,'utf8') : '';
     const sourceUrl=source.match(/^来源：[ \t]*(https?:\/\/\S+)/m)?.[1] || '';
     const sameUrl=canonical && [meta.sourceUrl,sourceUrl].some(v=>typeof v==='string' && canonicalArticleUrl(v)===canonical);
-    const body=source.includes('---') ? source.slice(source.indexOf('---')+3).split(/\n## 引用文献|\n文献下载失败：/)[0] : '';
+    const body=source.includes('---') ? source.slice(source.indexOf('---')+3) : '';
     const sameBody=fingerprint && (meta.contentFingerprint===fingerprint || (body && articleFingerprint(body)===fingerprint));
     if(sameUrl || sameBody) return {file,title:meta.title || path.basename(file,path.extname(file)),reason:sameUrl?'同一微信文章链接':'正文内容相同'};
   }

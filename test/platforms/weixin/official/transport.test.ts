@@ -1,16 +1,12 @@
 import crypto from 'node:crypto';
 import assert from 'node:assert/strict';
-import { spawnSync } from 'node:child_process';
 import fs from 'node:fs';
-import os from 'node:os';
 import path from 'node:path';
 import test from 'node:test';
-import { hasFfmpegTools, resolveFfmpegPath } from '../../../../src/core/media_tool_paths.js';
 import { createWeixinOfficialTransport } from '../../../../src/platforms/weixin/official/transport.js';
-import {
-  normalizeStillImageForWeixin,
-  transcodeStillImageJpeg,
-} from '../../../../src/platforms/weixin/official/media/thumbnail.js';
+
+const jpegPath = path.resolve('docs/media/codex2m-视频封面-v1.jpg');
+const pngPath = path.resolve('apps/web/public/pwa/icon-192-v2.png');
 
 interface FetchMockStep {
   body?: unknown;
@@ -36,133 +32,6 @@ function createFetchMock(sequence: FetchMockStep[]) {
   };
   return { fetchImpl, calls };
 }
-
-function createSolidColorImage(params: {
-  tempDir: string;
-  fileName: string;
-  color?: string;
-  size?: string;
-  extraArgs?: string[];
-}) {
-  const filePath = path.join(params.tempDir, params.fileName);
-  const ffmpeg = spawnSync(resolveFfmpegPath(), [
-    '-hide_banner',
-    '-loglevel',
-    'error',
-    '-y',
-    '-f',
-    'lavfi',
-    '-i',
-    `color=c=${params.color ?? 'red'}:s=${params.size ?? '64x64'}`,
-    '-frames:v',
-    '1',
-    ...(params.extraArgs ?? []),
-    filePath,
-  ], { encoding: 'utf8' });
-  assert.equal(ffmpeg.status, 0, ffmpeg.stderr || ffmpeg.stdout);
-  return filePath;
-}
-
-function createNoisyStillImage(params: {
-  tempDir: string;
-  fileName: string;
-  size?: string;
-  extraArgs?: string[];
-}) {
-  const filePath = path.join(params.tempDir, params.fileName);
-  const ffmpeg = spawnSync(resolveFfmpegPath(), [
-    '-hide_banner',
-    '-loglevel',
-    'error',
-    '-y',
-    '-f',
-    'lavfi',
-    '-i',
-    `nullsrc=s=${params.size ?? '1024x1536'},geq=r=random(1)*255:g=random(2)*255:b=random(3)*255`,
-    '-frames:v',
-    '1',
-    ...(params.extraArgs ?? []),
-    filePath,
-  ], { encoding: 'utf8' });
-  assert.equal(ffmpeg.status, 0, ffmpeg.stderr || ffmpeg.stdout);
-  return filePath;
-}
-
-test('normalizeStillImageForWeixin keeps oversized PNG inputs in PNG format and under the max size', async (t) => {
-  if (!hasFfmpeg()) {
-    t.skip('ffmpeg/ffprobe not available');
-    return;
-  }
-
-  const tempDir = fs.mkdtempSync(path.join(os.tmpdir(), 'codexbridge-weixin-normalize-png-'));
-  const imagePath = path.join(tempDir, 'sample.png');
-  const ffmpeg = spawnSync(resolveFfmpegPath(), [
-    '-hide_banner',
-    '-loglevel',
-    'error',
-    '-y',
-    '-f',
-    'lavfi',
-    '-i',
-    'nullsrc=s=1024x1536,geq=r=random(1)*255:g=random(2)*255:b=random(3)*255',
-    '-frames:v',
-    '1',
-    imagePath,
-  ], { encoding: 'utf8' });
-  assert.equal(ffmpeg.status, 0, ffmpeg.stderr || ffmpeg.stdout);
-  assert.ok(fs.statSync(imagePath).size > 200 * 1024);
-
-  const normalized = await normalizeStillImageForWeixin(imagePath, {
-    maxBytes: 200 * 1024,
-    targetBytes: 190 * 1024,
-  });
-
-  assert.ok(normalized);
-  assert.equal(path.extname(String(normalized?.filePath ?? '')), '.png');
-  assert.ok(fs.statSync(String(normalized?.filePath ?? '')).size <= 200 * 1024);
-
-  await normalized?.cleanup();
-});
-
-test('normalizeStillImageForWeixin keeps oversized JPEG inputs in JPEG format and under the max size', async (t) => {
-  if (!hasFfmpeg()) {
-    t.skip('ffmpeg/ffprobe not available');
-    return;
-  }
-
-  const tempDir = fs.mkdtempSync(path.join(os.tmpdir(), 'codexbridge-weixin-normalize-jpg-'));
-  const imagePath = path.join(tempDir, 'sample.jpg');
-  const ffmpeg = spawnSync(resolveFfmpegPath(), [
-    '-hide_banner',
-    '-loglevel',
-    'error',
-    '-y',
-    '-f',
-    'lavfi',
-    '-i',
-    'nullsrc=s=1024x1536,geq=r=random(1)*255:g=random(2)*255:b=random(3)*255',
-    '-frames:v',
-    '1',
-    '-pix_fmt',
-    'yuvj420p',
-    '-q:v',
-    '2',
-    imagePath,
-  ], { encoding: 'utf8' });
-  assert.equal(ffmpeg.status, 0, ffmpeg.stderr || ffmpeg.stdout);
-  assert.ok(fs.statSync(imagePath).size > 200 * 1024);
-
-  const normalized = await normalizeStillImageForWeixin(imagePath, {
-    maxBytes: 200 * 1024,
-    targetBytes: 190 * 1024,
-  });
-
-  assert.ok(normalized);
-  assert.equal(path.extname(String(normalized?.filePath ?? '')), '.jpg');
-  assert.ok(fs.statSync(String(normalized?.filePath ?? '')).size <= 200 * 1024);
-
-  await normalized?.cleanup();
-});
 
 test('WeixinOfficialTransport.getUpdates posts iLink payload with authorization', async () => {
   const { fetchImpl, calls } = createFetchMock([{
@@ -254,25 +123,10 @@ test('WeixinOfficialTransport.sendMessage forwards explicit timeoutMs to the req
   assert.ok(observedTimeouts.includes(30_000));
 });
 
-test('WeixinOfficialTransport.sendMediaFile transcodes JPEG inputs before upload and sends the image item downstream', async (t) => {
-  if (!hasFfmpeg()) {
-    t.skip('ffmpeg/ffprobe not available');
-    return;
-  }
-
-  const tempDir = fs.mkdtempSync(path.join(os.tmpdir(), 'codexbridge-weixin-media-'));
-  const imagePath = createSolidColorImage({
-    tempDir,
-    fileName: 'sample.jpg',
-    extraArgs: ['-pix_fmt', 'yuvj420p', '-q:v', '2'],
-  });
-  const expectedUpload = await transcodeStillImageJpeg(imagePath);
-  assert.ok(expectedUpload);
-  const expectedUploadSize = fs.statSync(String(expectedUpload?.filePath ?? '')).size;
-  const expectedUploadMd5 = crypto
-    .createHash('md5')
-    .update(fs.readFileSync(String(expectedUpload?.filePath ?? '')))
-    .digest('hex');
+test('WeixinOfficialTransport.sendMediaFile uploads the original JPEG bytes', async () => {
+  const imagePath = jpegPath;
+  const expectedUploadSize = fs.statSync(imagePath).size;
+  const expectedUploadMd5 = crypto.createHash('md5').update(fs.readFileSync(imagePath)).digest('hex');
 
   const originalFetch = globalThis.fetch;
   const requests: Array<{ url: string; method: string; body?: string | Uint8Array | null }> = [];
@@ -292,7 +146,6 @@ test('WeixinOfficialTransport.sendMediaFile transcodes JPEG inputs before upload
     if (url.includes('/ilink/bot/getuploadurl')) {
       return new Response(JSON.stringify({
         upload_param: 'upload-param',
-        thumb_upload_param: 'thumb-upload-param',
       }), {
         status: 200,
         headers: { 'Content-Type': 'application/json' },
@@ -361,30 +214,14 @@ test('WeixinOfficialTransport.sendMediaFile transcodes JPEG inputs before upload
     assert.equal(payload.msg.item_list?.[0]?.image_item?.thumb_size, undefined);
     assert.equal(payload.msg.item_list?.[0]?.image_item?.hd_size, undefined);
   } finally {
-    await expectedUpload?.cleanup();
     globalThis.fetch = originalFetch;
   }
 });
 
-test('WeixinOfficialTransport.sendMediaFile transcodes small PNG inputs to JPEG before upload', async (t) => {
-  if (!hasFfmpeg()) {
-    t.skip('ffmpeg/ffprobe not available');
-    return;
-  }
-
-  const tempDir = fs.mkdtempSync(path.join(os.tmpdir(), 'codexbridge-weixin-media-small-png-'));
-  const imagePath = createSolidColorImage({
-    tempDir,
-    fileName: 'sample.png',
-  });
-  assert.ok(fs.statSync(imagePath).size <= 200 * 1024);
-  const expectedUpload = await transcodeStillImageJpeg(imagePath);
-  assert.ok(expectedUpload);
-  const expectedUploadSize = fs.statSync(String(expectedUpload?.filePath ?? '')).size;
-  const expectedUploadMd5 = crypto
-    .createHash('md5')
-    .update(fs.readFileSync(String(expectedUpload?.filePath ?? '')))
-    .digest('hex');
+test('WeixinOfficialTransport.sendMediaFile uploads a small PNG without conversion', async () => {
+  const imagePath = pngPath;
+  const expectedUploadSize = fs.statSync(imagePath).size;
+  const expectedUploadMd5 = crypto.createHash('md5').update(fs.readFileSync(imagePath)).digest('hex');
 
   const originalFetch = globalThis.fetch;
   const requests: Array<{ url: string; method: string; body?: string | Uint8Array | null }> = [];
@@ -448,32 +285,16 @@ test('WeixinOfficialTransport.sendMediaFile transcodes small PNG inputs to JPEG 
     assert.equal(uploadCalls.length, 1);
     assert.equal(Number(uploadCalls[0]?.rawsize), expectedUploadSize);
     assert.equal(String(uploadCalls[0]?.rawfilemd5), expectedUploadMd5);
+    const send = requests.find(entry => entry.url.includes('/ilink/bot/sendmessage'));
+    assert.equal(JSON.parse(String(send?.body)).msg.item_list[0].type, 2);
   } finally {
-    await expectedUpload?.cleanup();
     globalThis.fetch = originalFetch;
   }
 });
 
-test('WeixinOfficialTransport.sendMediaFile normalizes oversized JPEG-converted images before upload without changing image delivery flow', async (t) => {
-  if (!hasFfmpeg()) {
-    t.skip('ffmpeg/ffprobe not available');
-    return;
-  }
-
-  const tempDir = fs.mkdtempSync(path.join(os.tmpdir(), 'codexbridge-weixin-media-fallback-'));
-  const imagePath = createNoisyStillImage({
-    tempDir,
-    fileName: 'sample.png',
-  });
+test('WeixinOfficialTransport.sendMediaFile keeps oversized images intact as attachments', async () => {
+  const imagePath = path.resolve('apps/web/public/generated/icon-reference-sheet.png');
   assert.ok(fs.statSync(imagePath).size > 200 * 1024);
-  const transcoded = await transcodeStillImageJpeg(imagePath);
-  assert.ok(transcoded);
-  const transcodedSize = fs.statSync(String(transcoded?.filePath ?? '')).size;
-  const transcodedMd5 = crypto
-    .createHash('md5')
-    .update(fs.readFileSync(String(transcoded?.filePath ?? '')))
-    .digest('hex');
-  assert.ok(transcodedSize > 200 * 1024);
 
   const originalFetch = globalThis.fetch;
   const requests: Array<{ url: string; method: string; body?: string | Uint8Array | null }> = [];
@@ -526,7 +347,7 @@ test('WeixinOfficialTransport.sendMediaFile normalizes oversized JPEG-converted 
     const result = await transport.sendMediaFile({
       filePath: imagePath,
       toUserId: 'wxid_sender',
-      text: 'PNG normalized test',
+      text: 'PNG attachment',
       contextToken: 'ctx-1',
       cdnBaseUrl: 'https://novac2c.cdn.weixin.qq.com/c2c',
     });
@@ -539,36 +360,23 @@ test('WeixinOfficialTransport.sendMediaFile normalizes oversized JPEG-converted 
       .filter((entry) => entry.url.includes('/ilink/bot/getuploadurl'))
       .map((entry) => JSON.parse(String(entry.body ?? '{}')));
     assert.equal(uploadCalls.length, 1);
-    assert.notEqual(String(uploadCalls[0]?.rawfilemd5 ?? ''), originalMd5);
-    assert.notEqual(String(uploadCalls[0]?.rawfilemd5 ?? ''), transcodedMd5);
-    assert.notEqual(Number(uploadCalls[0]?.rawsize), fs.statSync(imagePath).size);
-    assert.ok(Number(uploadCalls[0]?.rawsize) <= 200 * 1024);
+    assert.equal(String(uploadCalls[0]?.rawfilemd5), originalMd5);
+    assert.equal(Number(uploadCalls[0]?.rawsize), fs.statSync(imagePath).size);
 
     const sendCalls = requests.filter((entry) => entry.url.includes('/ilink/bot/sendmessage'));
     assert.equal(sendCalls.length, 2);
     const sendPayloads = sendCalls.map((entry) => JSON.parse(String(entry.body ?? '{}')));
     assert.equal(sendPayloads.filter((payload) => payload.msg.item_list?.[0]?.type === 1).length, 1);
-    assert.equal(sendPayloads.filter((payload) => payload.msg.item_list?.[0]?.type === 2).length, 1);
-    assert.equal(sendPayloads[0]?.msg?.item_list?.[0]?.type, 2);
-    assert.equal(sendPayloads[1]?.msg?.item_list?.[0]?.text_item?.text, 'PNG normalized test');
+    assert.equal(sendPayloads[0]?.msg?.item_list?.[0]?.type, 4);
+    assert.equal(sendPayloads[0]?.msg?.item_list?.[0]?.file_item?.file_name, path.basename(imagePath));
+    assert.equal(sendPayloads[1]?.msg?.item_list?.[0]?.text_item?.text, 'PNG attachment');
   } finally {
-    await transcoded?.cleanup();
     globalThis.fetch = originalFetch;
   }
 });
 
-test('WeixinOfficialTransport.sendMediaFile keeps media success when caption delivery fails after image send', async (t) => {
-  if (!hasFfmpeg()) {
-    t.skip('ffmpeg/ffprobe not available');
-    return;
-  }
-
-  const tempDir = fs.mkdtempSync(path.join(os.tmpdir(), 'codexbridge-weixin-caption-failure-'));
-  const imagePath = createSolidColorImage({
-    tempDir,
-    fileName: 'sample.jpg',
-    extraArgs: ['-pix_fmt', 'yuvj420p', '-q:v', '2'],
-  });
+test('WeixinOfficialTransport.sendMediaFile keeps media success when caption delivery fails after image send', async () => {
+  const imagePath = jpegPath;
 
   const originalFetch = globalThis.fetch;
   const requests: Array<{ url: string; method: string; body?: string | Uint8Array | null }> = [];
@@ -654,18 +462,8 @@ test('WeixinOfficialTransport.sendMediaFile keeps media success when caption del
   }
 });
 
-test('WeixinOfficialTransport.sendMediaFile does not retry JPEG image sends on negative send codes', async (t) => {
-  if (!hasFfmpeg()) {
-    t.skip('ffmpeg/ffprobe not available');
-    return;
-  }
-
-  const tempDir = fs.mkdtempSync(path.join(os.tmpdir(), 'codexbridge-weixin-negative-code-'));
-  const imagePath = createSolidColorImage({
-    tempDir,
-    fileName: 'sample.jpg',
-    extraArgs: ['-pix_fmt', 'yuvj420p', '-q:v', '2'],
-  });
+test('WeixinOfficialTransport.sendMediaFile does not retry JPEG image sends on negative send codes', async () => {
+  const imagePath = jpegPath;
 
   const originalFetch = globalThis.fetch;
   const requests: Array<{ url: string; method: string; body?: string | Uint8Array | null }> = [];
@@ -733,18 +531,8 @@ test('WeixinOfficialTransport.sendMediaFile does not retry JPEG image sends on n
   }
 });
 
-test('WeixinOfficialTransport.sendMediaFile accepts remote JPEG image URLs by downloading them first', async (t) => {
-  if (!hasFfmpeg()) {
-    t.skip('ffmpeg/ffprobe not available');
-    return;
-  }
-
-  const tempDir = fs.mkdtempSync(path.join(os.tmpdir(), 'codexbridge-weixin-remote-image-'));
-  const remoteImagePath = createSolidColorImage({
-    tempDir,
-    fileName: 'remote.jpg',
-    extraArgs: ['-pix_fmt', 'yuvj420p', '-q:v', '2'],
-  });
+test('WeixinOfficialTransport.sendMediaFile accepts remote JPEG image URLs by downloading them first', async () => {
+  const remoteImagePath = jpegPath;
   const remoteImageBytes = fs.readFileSync(remoteImagePath);
   const requests: Array<{ url: string; method: string; body?: string | Uint8Array | null }> = [];
 
@@ -770,7 +558,6 @@ test('WeixinOfficialTransport.sendMediaFile accepts remote JPEG image URLs by do
     if (url.includes('/ilink/bot/getuploadurl')) {
       return new Response(JSON.stringify({
         upload_param: 'upload-param',
-        thumb_upload_param: 'thumb-upload-param',
       }), {
         status: 200,
         headers: { 'Content-Type': 'application/json' },
@@ -820,9 +607,7 @@ test('WeixinOfficialTransport.sendMediaFile accepts remote JPEG image URLs by do
 });
 
 test('WeixinOfficialTransport.sendMediaFile sends file attachments before caption text', async () => {
-  const tempDir = fs.mkdtempSync(path.join(os.tmpdir(), 'codexbridge-weixin-file-caption-'));
-  const filePath = path.join(tempDir, 'report.pdf');
-  fs.writeFileSync(filePath, Buffer.from('fake-pdf-content'));
+  const filePath = path.resolve('README.md');
 
   const originalFetch = globalThis.fetch;
   const requests: Array<{ url: string; method: string; body?: string | Uint8Array | null }> = [];
@@ -874,7 +659,7 @@ test('WeixinOfficialTransport.sendMediaFile sends file attachments before captio
     const result = await transport.sendMediaFile({
       filePath,
       toUserId: 'wxid_sender',
-      text: 'PDF 附件',
+      text: 'Markdown 附件',
       contextToken: 'ctx-1',
       cdnBaseUrl: 'https://novac2c.cdn.weixin.qq.com/c2c',
     });
@@ -886,45 +671,16 @@ test('WeixinOfficialTransport.sendMediaFile sends file attachments before captio
     const filePayload = JSON.parse(String(sendCalls[0]?.body ?? '{}'));
     const textPayload = JSON.parse(String(sendCalls[1]?.body ?? '{}'));
     assert.equal(filePayload.msg.item_list?.[0]?.type, 4);
-    assert.equal(filePayload.msg.item_list?.[0]?.file_item?.file_name, 'report.pdf');
+    assert.equal(filePayload.msg.item_list?.[0]?.file_item?.file_name, 'README.md');
     assert.equal(textPayload.msg.item_list?.[0]?.type, 1);
-    assert.equal(textPayload.msg.item_list?.[0]?.text_item?.text, 'PDF 附件');
+    assert.equal(textPayload.msg.item_list?.[0]?.text_item?.text, 'Markdown 附件');
   } finally {
     globalThis.fetch = originalFetch;
   }
 });
 
-test('WeixinOfficialTransport.sendMediaFile uploads video media with thumbnail metadata', async (t) => {
-  if (!hasFfmpeg()) {
-    t.skip('ffmpeg/ffprobe not available');
-    return;
-  }
-
-  const tempDir = fs.mkdtempSync(path.join(os.tmpdir(), 'codexbridge-weixin-video-'));
-  const videoPath = path.join(tempDir, 'sample.mp4');
-  const ffmpeg = spawnSync(resolveFfmpegPath(), [
-    '-hide_banner',
-    '-loglevel',
-    'error',
-    '-y',
-    '-f',
-    'lavfi',
-    '-i',
-    'color=c=blue:s=320x240:d=1',
-    '-f',
-    'lavfi',
-    '-i',
-    'anullsrc=r=44100:cl=mono',
-    '-shortest',
-    '-c:v',
-    'libx264',
-    '-pix_fmt',
-    'yuv420p',
-    '-c:a',
-    'aac',
-    videoPath,
-  ], { encoding: 'utf8' });
-  assert.equal(ffmpeg.status, 0, ffmpeg.stderr || ffmpeg.stdout);
+test('WeixinOfficialTransport.sendMediaFile uploads the original video once', async () => {
+  const videoPath = path.resolve('docs/media/codex2m-项目效果-v1.mp4');
 
   const originalFetch = globalThis.fetch;
   const requests: Array<{ url: string; method: string; body?: string | Uint8Array | null }> = [];
@@ -944,7 +700,6 @@ test('WeixinOfficialTransport.sendMediaFile uploads video media with thumbnail m
     if (url.includes('/ilink/bot/getuploadurl')) {
       return new Response(JSON.stringify({
         upload_param: 'upload-param',
-        thumb_upload_param: 'thumb-upload-param',
       }), {
         status: 200,
         headers: { 'Content-Type': 'application/json' },
@@ -954,7 +709,7 @@ test('WeixinOfficialTransport.sendMediaFile uploads video media with thumbnail m
     if (url.includes('/upload?')) {
       return new Response('', {
         status: 200,
-        headers: { 'x-encrypted-param': url.includes('thumb-upload-param') ? 'thumb-download-param' : 'video-download-param' },
+        headers: { 'x-encrypted-param': 'video-download-param' },
       });
     }
 
@@ -987,14 +742,9 @@ test('WeixinOfficialTransport.sendMediaFile uploads video media with thumbnail m
     const uploadCall = requests.find((entry) => entry.url.includes('/ilink/bot/getuploadurl'));
     assert.ok(uploadCall);
     const uploadPayload = JSON.parse(String(uploadCall?.body ?? '{}'));
-    assert.ok(Number(uploadPayload.thumb_rawsize) > 0);
-    assert.ok(typeof uploadPayload.thumb_rawfilemd5 === 'string' && uploadPayload.thumb_rawfilemd5.length > 0);
-    assert.ok(Number(uploadPayload.thumb_filesize) > 0);
-
-    const cdnUploads = requests.filter((entry) => entry.url.includes('/upload?'));
-    assert.equal(cdnUploads.length, 2);
-    assert.ok(cdnUploads.some((entry) => entry.url.includes('upload-param')));
-    assert.ok(cdnUploads.some((entry) => entry.url.includes('thumb-upload-param')));
+    assert.equal(uploadPayload.no_need_thumb, true);
+    assert.equal(uploadPayload.rawsize, fs.statSync(videoPath).size);
+    assert.equal(requests.filter(entry => entry.url.includes('/upload?')).length, 1);
 
     const sendCalls = requests.filter((entry) => entry.url.includes('/ilink/bot/sendmessage'));
     assert.equal(sendCalls.length, 2);
@@ -1006,13 +756,8 @@ test('WeixinOfficialTransport.sendMediaFile uploads video media with thumbnail m
       mediaPayload.msg.item_list?.[0]?.video_item?.media?.aes_key,
       Buffer.from(String(uploadPayload.aeskey ?? '')).toString('base64'),
     );
-    assert.equal(mediaPayload.msg.item_list?.[0]?.video_item?.thumb_media?.encrypt_query_param, 'thumb-download-param');
-    assert.equal(
-      mediaPayload.msg.item_list?.[0]?.video_item?.thumb_media?.aes_key,
-      Buffer.from(String(uploadPayload.aeskey ?? '')).toString('base64'),
-    );
-    assert.ok(Number(mediaPayload.msg.item_list?.[0]?.video_item?.thumb_size) > 0);
-    assert.ok(Number(mediaPayload.msg.item_list?.[0]?.video_item?.play_length) > 0);
+    assert.equal(mediaPayload.msg.item_list[0].video_item.thumb_media, undefined);
+    assert.equal(mediaPayload.msg.item_list[0].video_item.play_length, undefined);
     assert.ok(typeof mediaPayload.msg.item_list?.[0]?.video_item?.video_md5 === 'string');
     assert.equal(captionPayload.msg.item_list?.[0]?.type, 1);
     assert.equal(captionPayload.msg.item_list?.[0]?.text_item?.text, '视频说明');
@@ -1020,7 +765,3 @@ test('WeixinOfficialTransport.sendMediaFile uploads video media with thumbnail m
     globalThis.fetch = originalFetch;
   }
 });
-
-function hasFfmpeg() {
-  return hasFfmpegTools();
-}

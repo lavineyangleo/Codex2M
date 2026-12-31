@@ -165,18 +165,7 @@ export async function sendVideoMessageWeixin(params: {
           encrypt_type: 1,
         },
         video_size: params.uploaded.fileSizeCiphertext,
-        play_length: params.uploaded.durationMs ?? undefined,
         video_md5: params.uploaded.fileMd5,
-        thumb_media: params.uploaded.thumb
-          ? {
-            encrypt_query_param: params.uploaded.thumb.downloadEncryptedQueryParam,
-            aes_key: encodeWeixinMediaAesKey(params.uploaded.aeskey),
-            encrypt_type: 1,
-          }
-          : undefined,
-        thumb_size: params.uploaded.thumb?.fileSizeCiphertext,
-        thumb_height: params.uploaded.thumb?.height ?? undefined,
-        thumb_width: params.uploaded.thumb?.width ?? undefined,
       },
     },
   });

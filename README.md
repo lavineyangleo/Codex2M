@@ -19,7 +19,7 @@
 - **接着聊**：在项目、置顶或按日期分组的活动视图里找到对话。通过右上角刷新同步记录，在输入框键入 `@` 选择本机 Skills。
 - **换一条路线**：从对话菜单创建分支，保留上下文。需要独立修改代码时，选择 Git 工作区；它从已提交版本创建，不会复制未提交修改。
 - **查看文件**：选择多张图片并在发送前检查缩略图。点击 PDF、CSV、Word 或 HTML 附件打开阅读窗口，右上角关闭；原文件仍可下载。
-- **整理资料**：在知识库设置中选择电脑目录。每篇微信文章与关联论文放在同一文件夹；按标签查找相关文章，进入独立页面与 AI 讨论。
+- **整理资料**：在知识库设置中选择电脑目录。每篇微信文章与图片、标签保存在同一文件夹；按标签查找相关文章，进入独立页面与 AI 讨论。
 
 ## 从源码运行
 
@@ -83,20 +83,16 @@ gradle -p apps/mobile-web-socks :app:assembleDebug :app:lintDebug
 | --- | --- |
 | 知识库 AI | 设置 `CODEX2M_AI_BASE_URL`、`CODEX2M_AI_API_KEY`、`CODEX2M_AI_MODEL`。默认使用 Chat Completions；需要 Responses 时设 `CODEX2M_AI_WIRE_API=responses`。直接问答无需外部执行器，Harness 模式另需 `EVO_CODE_BIN` 指向 Every Code。 |
 | 微信采集 | 可配置 `CODEX2M_WECHAT_ARTICLE_URL`、`CODEX2M_WECHAT_PDF_URL`、`CODEX2M_WECHAT_IMAGE_URL` 和 `CODEX2M_WECHAT_API_KEY`。 |
-| 论文与引用 | DOI 下载依赖本机 `doi2full-text` 技能及浏览器环境，可指定 `CODEX2M_PAPER_PYTHON`、`DOI2FULL_TEXT_SKILL_DIR`。PDF 解读需在 `py -3.12` 环境安装 PyMuPDF。兼容的元数据接口使用 `CODEX2M_METADATA_URL` 和可选的 `CODEX2M_METADATA_API_KEY`。 |
-| 期刊评级 | `CODEX2M_JOURNAL_FILE` 指向自备授权 JSON 的绝对路径。顶层 `journals` 数组每项含 `name` 和 `ratings`；每条评级含 `field`、`subject`、`grade`。缺少数据时不提供评级。 |
-| 知识图谱 | 在状态目录的 `wiki-graph/` 放置可信的 `graph.html` 和 `assets/vis-network.min.js`。脚本的 SHA-384 必须与 HTML 的 `integrity` 一致。 |
-| 媒体工具 | 按需在 PATH 中安装 FFmpeg 和 ffprobe，或指定 `CODEXBRIDGE_FFMPEG_PATH` 与 `CODEXBRIDGE_FFPROBE_PATH`。 |
 
 ## 验证与许可
 
-[CI](.github/workflows/ci.yml) 检查生产模块、核心会话与配置测试、网页类型和生产构建。可单独运行同一组测试：
+[CI](.github/workflows/ci.yml) 检查生产模块、核心会话、配置与文件传输测试、网页类型和生产构建。可单独运行同一组测试：
 
 ```powershell
-npm test -- test/core/bridge_session_service.test.ts test/providers/codex/config.test.ts test/providers/codex/auth_state.test.ts
+npm test -- test/core/bridge_session_service.test.ts test/providers/codex/config.test.ts test/providers/codex/auth_state.test.ts test/platforms/weixin/official/transport.test.ts
 ```
 
-本次在 Windows 上检查了 30 项核心测试、网页生产构建、桌面打包和 Android 调试构建及 lint。包内服务已验证登录、项目与对话目录读取、知识库索引，以及 PDF、CSV、DOCX、HTML 的按需预览。尚未在实体手机上验证跨网续聊。桌面连接依赖本机 Codex 版本和登录状态。
+Windows 本地验证涵盖 41 项自动化测试、网页类型检查和生产构建。文件传输测试使用仓库中的图片、视频与文档，不连接微信服务。实际设备上的跨网续聊取决于电脑的 Codex 版本、登录和网络连接。
 
 [项目仓库](https://github.com/lavineyangleo/Codex2M) · [MIT 许可证](LICENSE) · [第三方说明](THIRD_PARTY_NOTICES.md)
 

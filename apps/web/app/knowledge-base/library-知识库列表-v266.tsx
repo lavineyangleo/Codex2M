@@ -1,6 +1,5 @@
 'use client';
 
-import '../styles/knowledge-citation-国标引用-v252.css';
 import { WeightedTag } from '@/components/knowledge-tag-权重按钮-v214';
 import { tagWeight } from '@/lib/knowledge-weight-关键词权重-v214';
 import { saveWechatWithStatus } from '@/lib/wechat-save-保存核对-v239';
@@ -8,7 +7,6 @@ import type { LibraryFile } from '@/lib/knowledge-index-目录缓存-v266';
 import { memo, useCallback, useEffect, useEffectEvent, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { useLibraryIndex } from './use-library-手机缓存-v266';
 import '../styles/knowledge-base-知识库玻璃-v157.css';
-import { ArticlePaperDownload } from '@/components/knowledge-paper-批量下载-v209';
 import { KnowledgeIcon } from '@/components/knowledge-icon-导航图标-v206';
 
 type LoadFiles = ReturnType<typeof useLibraryIndex>['loadFiles'];
@@ -142,7 +140,6 @@ const ArticleCard = memo(function ArticleCard({
   selectedTag,
   setSelectedTag,
   onWeightSaved,
-  loadFiles,
   organizing,
   locked,
   busy,
@@ -154,7 +151,6 @@ const ArticleCard = memo(function ArticleCard({
   selectedTag: string | null;
   setSelectedTag: (tag: string | null) => void;
   onWeightSaved: (path: string, tag: string, weight: number) => void;
-  loadFiles: LoadFiles;
   organizing: boolean;
   locked: boolean;
   busy: boolean;
@@ -174,27 +170,8 @@ const ArticleCard = memo(function ArticleCard({
         </a>
         {file.meta?.subtitle ? <div className="knowledge-subtitle">{file.meta.subtitle}</div> : null}
         <div className="knowledge-file-info-v203">
-          {file.journalRatings?.length ? (
-            <span className="knowledge-journal-v203">
-              {file.journalRatings.map((rating, index) => (
-                <span
-                  key={index}
-                  tabIndex={0}
-                  title={`期刊评级｜${rating.journal}｜${rating.field}：${rating.grade}`}
-                  aria-label={`期刊评级 ${rating.grade}，${rating.journal}，${rating.field}`}
-                >
-                  <b data-field={rating.field}>{rating.grade}</b>
-                </span>
-              ))}
-            </span>
-          ) : (
-            <span className="knowledge-journal-unknown-v203" title="没有匹配到对应文章学科的期刊评级">
-              暂无期刊评级
-            </span>
-          )}
           <span className="knowledge-file-meta-v187">
-            {' '}
-            · {file.extension.toUpperCase()} · {(file.size / 1024).toFixed(1)} KB
+            {file.extension.slice(1).toUpperCase()} · {(file.size / 1024).toFixed(1)} KB
           </span>
         </div>
         {file.addedAt && (
@@ -216,47 +193,6 @@ const ArticleCard = memo(function ArticleCard({
             重复标记 {file.meta?.repeatCount} 次 · 权重 {1 + (file.meta?.repeatCount || 0)}
           </small>
         )}
-        <span className="knowledge-paper-trigger-v173">
-          <a
-            className="knowledge-reference-v171"
-            href={`/knowledge-base/article?path=${encodeURIComponent(file.path)}`}
-            title={
-              file.papers?.length
-                ? file.papers
-                    .map((paper, index) => `${index + 1}. ${paper.citation || paper.title || paper.id}`)
-                    .join('\n')
-                : '暂未识别到论文引用'
-            }
-            aria-describedby={`paper-preview-${encodeURIComponent(file.path)}`}
-            aria-label={`查看文章文件夹，${file.papers?.length || 0} 篇论文`}
-          >
-            <span aria-hidden="true">📚</span>：{file.papers?.length || 0}
-          </a>
-          <span
-            id={`paper-preview-${encodeURIComponent(file.path)}`}
-            className="knowledge-paper-popover-v173"
-            role="tooltip"
-          >
-            <strong>关联论文 · {file.papers?.length || 0}</strong>
-            {file.papers?.length ? (
-              file.papers.map((paper, index) => (
-                <span key={paper.id}>
-                  [{index + 1}] {paper.citation || paper.title} · {paper.file ? '本地 PDF' : '尚未下载'}
-                  {paper.missingFields?.length ? ' · 出版字段待补全' : ''}
-                  <small className="paper-rating-v254">{paper.rating}</small>
-                </span>
-              ))
-            ) : (
-              <span>暂未识别到论文引用</span>
-            )}
-            <small>点击进入文章文件夹</small>
-          </span>
-        </span>
-        <ArticlePaperDownload
-          article={file.path}
-          papers={file.papers || []}
-          onComplete={() => loadFiles('changed')}
-        />
         {file.snippet && <p className="knowledge-snippet-v165">{file.snippet}</p>}
         {file.meta?.tags?.length ? (
           <div className="knowledge-tags">
@@ -540,9 +476,7 @@ export default function KnowledgeBasePage({ initialScope }: { initialScope: stri
         r.ok
           ? `已保存到知识库：${v.file}${v.organized ? `，已自动生成 ${v.tagCount} 个标签` : ''}${
               v.organizationError ? `；文章已保存，但自动整理失败：${v.organizationError}` : ''
-            }${typeof v.imageCount === 'number' ? `，已下载 ${v.imageCount} 张图片` : ''}${
-              typeof v.paperCount === 'number' ? `，已下载 ${v.paperCount} 篇论文` : ''
-            }${v.paperFailures?.length ? `；论文下载失败：${v.paperFailures.join('；')}` : ''}`
+            }${typeof v.imageCount === 'number' ? `，已下载 ${v.imageCount} 张图片` : ''}`
           : v.error || '转换失败',
       );
       setSaveProgress(r.ok ? 'done' : 'error');
@@ -568,7 +502,7 @@ export default function KnowledgeBasePage({ initialScope }: { initialScope: stri
   const deleteArticle = useCallback(
     async (file: string, title: string) => {
       if (moving || organizing || organizingAll || busy) return;
-      if (!window.confirm(`删除“${title}”？文章及标签将移入回收目录，关联图片和论文保留。`)) return;
+      if (!window.confirm(`删除“${title}”？文章及标签将移入回收目录，关联图片保留。`)) return;
       setMoving(true);
       try {
         const response = await fetch('/api/knowledge-base/files', {
@@ -660,10 +594,6 @@ export default function KnowledgeBasePage({ initialScope }: { initialScope: stri
           <a href="/knowledge-base" aria-current="page">
             <KnowledgeIcon name="library" />
             文章
-          </a>
-          <a href="/knowledge-base/graph">
-            <KnowledgeIcon name="graph" />
-            知识图谱
           </a>
         </nav>
         {mobile === false && filter}
@@ -811,7 +741,6 @@ export default function KnowledgeBasePage({ initialScope }: { initialScope: stri
                       selectedTag={selectedTag}
                       setSelectedTag={setSelectedTag}
                       onWeightSaved={onWeightSaved}
-                      loadFiles={loadFiles}
                       organizing={organizing === file.path}
                       locked={moving || organizingAll || !!organizing}
                       busy={busy}

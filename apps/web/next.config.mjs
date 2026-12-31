@@ -22,9 +22,6 @@ const nextConfig = {
     proxyClientMaxBodySize: '102mb',
   },
   outputFileTracingRoot: path.join(__dirname, '..', '..'),
-  outputFileTracingIncludes: {
-    '/api/knowledge-base/**': ['../../scripts/papers/download-本机论文-v247.py'],
-  },
 };
 
 export default nextConfig;

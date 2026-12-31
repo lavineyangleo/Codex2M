@@ -53,7 +53,7 @@ out/
 *.pptx
 *.pdf.meta.json
 .knowledge-*/
-apps/web/lib/data/journals-*.json
+apps/web/lib/data/*.json
 apps/web/public/download/
 # Historical private network/deployment tooling, outside the SOCKS5 product.
 apps/mobile-easytier/

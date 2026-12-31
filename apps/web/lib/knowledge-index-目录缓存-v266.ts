@@ -7,7 +7,6 @@ export type LibraryFile = {
   updatedAt: string;
   folder?: string;
   snippet?: string;
-  journalRatings?: Array<{ journal: string; field: string; grade: string }>;
   meta?: {
     title?: string;
     subtitle?: string;
@@ -15,14 +14,6 @@ export type LibraryFile = {
     tagWeights?: Record<string, number>;
     repeatCount?: number;
   } | null;
-  papers?: Array<{
-    id: string;
-    title: string;
-    file: boolean;
-    citation?: string;
-    missingFields?: string[];
-    rating?: string;
-  }>;
 };
 
 export type LibraryIndex = {
@@ -32,7 +23,7 @@ export type LibraryIndex = {
   folders: string[];
 };
 
-const key = 'codex2m:library:v266';
+const key = 'codex2m:library:v276';
 const lifetime = 15 * 60_000;
 const maxChars = 512 * 1024;
 const opaque = /^[a-zA-Z0-9_-]{43}$/;
@@ -42,8 +33,7 @@ export function isLibraryIndex(data: any): data is LibraryIndex {
     && Array.isArray(data.folders) && data.folders.every((f: unknown) => typeof f === 'string')
     && Array.isArray(data.files) && data.files.every((file: LibraryFile) =>
       typeof file?.path === 'string' && typeof file.name === 'string' && typeof file.extension === 'string'
-      && typeof file.size === 'number' && (!file.meta?.tags || Array.isArray(file.meta.tags))
-      && (!file.papers || Array.isArray(file.papers)) && (!file.journalRatings || Array.isArray(file.journalRatings)));
+      && typeof file.size === 'number' && (!file.meta?.tags || Array.isArray(file.meta.tags)));
 }
 
 export function clearLibraryIndex() {
@@ -52,6 +42,7 @@ export function clearLibraryIndex() {
 
 export function readLibraryIndex(scope: string): LibraryIndex | null {
   try {
+    localStorage.removeItem('codex2m:library:v266');
     const raw = localStorage.getItem(key);
     if (!raw) return null;
     const saved = raw.length <= maxChars && JSON.parse(raw);

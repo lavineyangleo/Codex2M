@@ -7,15 +7,6 @@ import { UploadMediaType } from '../types.js';
 import { aesEcbPaddedSize } from './aes_ecb.js';
 import { uploadBufferToCdn } from './cdn_upload.js';
 import { getExtensionFromContentTypeOrUrl } from '../media/mime.js';
-import { createVideoThumbnailJpeg, probeMediaInfo } from '../media/thumbnail.js';
-
-export type UploadedThumbInfo = {
-  downloadEncryptedQueryParam: string;
-  fileSize: number;
-  fileSizeCiphertext: number;
-  width: number | null;
-  height: number | null;
-};
 
 export type UploadedFileInfo = {
   filekey: string;
@@ -28,8 +19,6 @@ export type UploadedFileInfo = {
   fileSize: number;
   fileSizeCiphertext: number;
   fileMd5: string;
-  durationMs: number | null;
-  thumb: UploadedThumbInfo | null;
 };
 
 export async function downloadRemoteImageToTemp(
@@ -80,12 +69,6 @@ async function uploadMediaToCdn(params: {
   const filesize = aesEcbPaddedSize(rawsize);
   const filekey = crypto.randomBytes(16).toString('hex');
   const aeskey = crypto.randomBytes(16);
-  const mediaInfo = await probeMediaInfo(params.filePath);
-  const thumbSource = await resolveThumbSource({
-    filePath: params.filePath,
-    mediaType: params.mediaType,
-    mainPlaintext: plaintext,
-  });
   debugWeixinUpload('upload_media_prepare', {
     label: params.label,
     filePath: params.filePath,
@@ -94,11 +77,6 @@ async function uploadMediaToCdn(params: {
     rawsize,
     filesize,
     rawfilemd5,
-    durationMs: mediaInfo?.durationMs ?? null,
-    width: mediaInfo?.width ?? null,
-    height: mediaInfo?.height ?? null,
-    hasThumb: Boolean(thumbSource),
-    thumbRawsize: thumbSource?.rawsize ?? null,
   });
 
   debugWeixinUpload('get_upload_url_request', {
@@ -108,7 +86,6 @@ async function uploadMediaToCdn(params: {
     mediaType: params.mediaType,
     rawsize,
     filesize,
-    hasThumb: Boolean(thumbSource),
   });
   const uploadUrlResp = await getUploadUrl({
     baseUrl: params.opts.baseUrl,
@@ -122,10 +99,7 @@ async function uploadMediaToCdn(params: {
     rawsize,
     rawfilemd5,
     filesize,
-    thumb_rawsize: thumbSource?.rawsize,
-    thumb_rawfilemd5: thumbSource?.rawfilemd5,
-    thumb_filesize: thumbSource?.filesize,
-    no_need_thumb: !thumbSource,
+    no_need_thumb: true,
     aeskey: aeskey.toString('hex'),
   });
   debugWeixinUpload('get_upload_url_response', {
@@ -133,7 +107,6 @@ async function uploadMediaToCdn(params: {
     filePath: params.filePath,
     uploadFullUrlPresent: Boolean(uploadUrlResp.upload_full_url),
     uploadParamPresent: Boolean(uploadUrlResp.upload_param),
-    thumbUploadParamPresent: Boolean(uploadUrlResp.thumb_upload_param),
   });
 
   const { downloadParam } = await uploadBufferToCdn({
@@ -147,42 +120,23 @@ async function uploadMediaToCdn(params: {
     fetchImpl: params.opts.fetchImpl as typeof globalThis.fetch | undefined,
   });
 
-  try {
-    const thumb = thumbSource
-      ? await uploadThumbToCdn({
-        thumbSource,
-        uploadParam: uploadUrlResp.thumb_upload_param ?? undefined,
-        filekey,
-        cdnBaseUrl: params.cdnBaseUrl,
-        aeskey,
-        label: `${params.label}[thumb filekey=${filekey}]`,
-        fetchImpl: params.opts.fetchImpl as typeof globalThis.fetch | undefined,
-      })
-      : null;
-
-    const result = {
-      filekey,
-      downloadEncryptedQueryParam: downloadParam,
-      aeskey: aeskey.toString('hex'),
-      fileSize: rawsize,
-      fileSizeCiphertext: filesize,
-      fileMd5: rawfilemd5,
-      durationMs: mediaInfo?.durationMs ?? null,
-      thumb,
-    };
-    debugWeixinUpload('upload_media_complete', {
-      label: params.label,
-      filePath: params.filePath,
-      filekey: result.filekey,
-      downloadParamPresent: Boolean(result.downloadEncryptedQueryParam),
-      hasThumb: Boolean(result.thumb),
-      fileSize: result.fileSize,
-      fileSizeCiphertext: result.fileSizeCiphertext,
-    });
-    return result;
-  } finally {
-    await thumbSource?.cleanup?.();
-  }
+  const result = {
+    filekey,
+    downloadEncryptedQueryParam: downloadParam,
+    aeskey: aeskey.toString('hex'),
+    fileSize: rawsize,
+    fileSizeCiphertext: filesize,
+    fileMd5: rawfilemd5,
+  };
+  debugWeixinUpload('upload_media_complete', {
+    label: params.label,
+    filePath: params.filePath,
+    filekey: result.filekey,
+    downloadParamPresent: Boolean(result.downloadEncryptedQueryParam),
+    fileSize: result.fileSize,
+    fileSizeCiphertext: result.fileSizeCiphertext,
+  });
+  return result;
 }
 
 export async function uploadFileToWeixin(params: {
@@ -223,104 +177,6 @@ export async function uploadFileAttachmentToWeixin(params: {
     mediaType: UploadMediaType.FILE,
     label: 'uploadFileAttachmentToWeixin',
   });
-}
-
-interface ThumbSource {
-  plaintext: Buffer;
-  rawsize: number;
-  rawfilemd5: string;
-  filesize: number;
-  width: number | null;
-  height: number | null;
-  cleanup?: (() => Promise<void>) | null;
-}
-
-async function resolveThumbSource(params: {
-  filePath: string;
-  mediaType: (typeof UploadMediaType)[keyof typeof UploadMediaType];
-  mainPlaintext: Buffer;
-}): Promise<ThumbSource | null> {
-  if (params.mediaType === UploadMediaType.IMAGE) {
-    return null;
-  }
-
-  if (params.mediaType !== UploadMediaType.VIDEO) {
-    return null;
-  }
-
-  const generated = await createVideoThumbnailJpeg(params.filePath);
-  if (!generated) {
-    return null;
-  }
-  try {
-    const thumbPlaintext = await fs.readFile(generated.filePath);
-    const thumbInfo = await probeMediaInfo(generated.filePath);
-    return buildThumbSource({
-      plaintext: thumbPlaintext,
-      width: thumbInfo?.width ?? null,
-      height: thumbInfo?.height ?? null,
-      cleanup: generated.cleanup,
-    });
-  } catch (error) {
-    await generated.cleanup().catch(() => {});
-    throw error;
-  }
-}
-
-function buildThumbSource(params: {
-  plaintext: Buffer;
-  width: number | null;
-  height: number | null;
-  cleanup?: (() => Promise<void>) | null;
-}): ThumbSource {
-  const rawsize = params.plaintext.length;
-  return {
-    plaintext: params.plaintext,
-    rawsize,
-    rawfilemd5: crypto.createHash('md5').update(params.plaintext).digest('hex'),
-    filesize: aesEcbPaddedSize(rawsize),
-    width: params.width,
-    height: params.height,
-    cleanup: params.cleanup ?? null,
-  };
-}
-
-async function uploadThumbToCdn(params: {
-  thumbSource: ThumbSource;
-  uploadParam?: string;
-  filekey: string;
-  cdnBaseUrl: string;
-  aeskey: Buffer;
-  label: string;
-  fetchImpl?: typeof globalThis.fetch;
-}): Promise<UploadedThumbInfo> {
-  if (!params.uploadParam) {
-    throw new Error(`${params.label}: thumbnail upload URL missing (need thumb_upload_param)`);
-  }
-  debugWeixinUpload('upload_thumb_start', {
-    label: params.label,
-    filekey: params.filekey,
-    rawsize: params.thumbSource.rawsize,
-    filesize: params.thumbSource.filesize,
-    width: params.thumbSource.width,
-    height: params.thumbSource.height,
-  });
-  const { downloadParam } = await uploadBufferToCdn({
-    buf: params.thumbSource.plaintext,
-    uploadParam: params.uploadParam,
-    filekey: params.filekey,
-    cdnBaseUrl: params.cdnBaseUrl,
-    aeskey: params.aeskey,
-    label: params.label,
-    fetchImpl: params.fetchImpl,
-  });
-  return {
-    downloadEncryptedQueryParam: downloadParam,
-    fileSize: params.thumbSource.rawsize,
-    fileSizeCiphertext: params.thumbSource.filesize,
-    width: params.thumbSource.width,
-    height: params.thumbSource.height,
-  };
 }
 
 function debugWeixinUpload(event: string, payload: unknown) {

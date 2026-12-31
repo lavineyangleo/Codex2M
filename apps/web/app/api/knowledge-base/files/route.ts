@@ -1,7 +1,5 @@
-import { journalScan } from '@/lib/server/knowledge-ratings-评级缓存-v266';
 import { libraryScope } from '@/lib/server/knowledge-scope-目录标识-v266';
 import { articleShortId } from '@/lib/server/knowledge-short-短链接-v199';
-import { articlePapers, type ArticlePaper } from '@/lib/server/knowledge-papers-文章文献-v173';
 import { createHash } from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
@@ -40,20 +38,20 @@ function rewriteLocalImages(source: string, requested: string, root: string) {
   return source.replace(/(!\[[^\]]*\]\()([^\s)]+)(\))/g, (_, before, value, after) => `${before}${rewrite(value)}${after}`).replace(/(\b(?:src|data-src|data-original)=["'])([^"']+)(["'])/gi, (_, before, value, after) => `${before.replace(/data-(?:src|original)/i, 'src')}${rewrite(value)}${after}`);
 }
 
-function collect(root: string, ratings: ReturnType<typeof journalScan>['ratings'], directory = root) {
+function collect(root: string, directory = root) {
   const output: Array<Record<string, unknown>> = [];
   for (const entry of fs.readdirSync(directory, { withFileTypes: true })) {
     if (entry.isSymbolicLink() || entry.name === 'knowledge-assets' || entry.name === '文献' || entry.name.startsWith('.') || entry.name.endsWith('.meta.json')) continue;
     const file = path.join(directory, entry.name);
-    if (entry.isDirectory()) output.push(...collect(root, ratings, file));
+    if (entry.isDirectory()) output.push(...collect(root, file));
     else if (documentExtensions.has(path.extname(entry.name).toLowerCase()) || path.extname(entry.name).toLowerCase() === '.pdf') {
       const stat = fs.statSync(file);
       const meta = metadata(file);
       const article = relative(root, file);
       output.push({
-        journalRatings: ratings(file, stat.size, meta), path: article, shortId: articleShortId(article),
+        path: article, shortId: articleShortId(article),
         name: entry.name, extension: path.extname(entry.name).toLowerCase(), size: stat.size,
-        addedAt: stat.birthtime.toISOString(), updatedAt: stat.mtime.toISOString(), meta, papers: articlePapers(root, article),
+        addedAt: stat.birthtime.toISOString(), updatedAt: stat.mtime.toISOString(), meta,
       });
     }
   }
@@ -63,12 +61,10 @@ function collect(root: string, ratings: ReturnType<typeof journalScan>['ratings'
 
 const indexMeta = new Set(['title', 'subtitle', 'tags', 'tagWeights', 'repeatCount']);
 function indexEntry(row: Record<string, unknown>) {
-  const { path, name, extension, size, addedAt, updatedAt, folder, snippet, journalRatings, meta, papers } = row;
+  const { path, name, extension, size, addedAt, updatedAt, folder, snippet, meta } = row;
   return {
-    path, name, extension, size, addedAt, updatedAt, folder, snippet, journalRatings,
+    path, name, extension, size, addedAt, updatedAt, folder, snippet,
     meta: meta ? Object.fromEntries(Object.entries(meta).filter(([key]) => indexMeta.has(key))) : null,
-    papers: Array.isArray(papers) ? papers.map(({ id, title, file, citation, missingFields, rating }: ArticlePaper) =>
-      ({ id, title, file: Boolean(file), citation, missingFields, rating })) : [],
   };
 }
 
@@ -97,12 +93,10 @@ export async function GET(request: Request) {
   const index = !requested && url.searchParams.get('view') === 'index';
   if (!root) return NextResponse.json({ error: '请先配置 Codex2M 知识库目录。' }, { status: 409, headers: index ? indexHeaders : undefined });
   if (!requested) {
-    const scan = journalScan();
     const categories = folders(root);
-    const files = await searchFiles(root, collect(root, scan.ratings), url.searchParams.get('q') || '', url.searchParams.get('folder'));
+    const files = await searchFiles(root, collect(root), url.searchParams.get('q') || '', url.searchParams.get('folder'));
     const scope = index ? await libraryScope(root) : '';
     if (index && !scope) return NextResponse.json({ error: '知识库目录或登录状态已变更，请刷新页面。' }, { status: 409, headers: indexHeaders });
-    scan.save();
     if (index) return indexResponse(request, scope, categories, files.map(indexEntry));
     return NextResponse.json({ root, folders: categories, files }, { headers: { 'Cache-Control': 'no-store' } });
   }
@@ -113,7 +107,7 @@ export async function GET(request: Request) {
   if (imageTypes[ext]) return new Response(bytes, { headers: { 'Content-Type': imageTypes[ext], 'Cache-Control': 'public, max-age=3600' } });
   if (ext === '.pdf') return new Response(bytes, { headers: { 'Content-Type': 'application/pdf', 'Content-Disposition': `inline; filename*=UTF-8''${encodeURIComponent(path.basename(file))}` } });
   const source = ext === '.docx' ? bytes : Buffer.from(rewriteLocalImages(bytes.toString('utf8'), requested, root), 'utf8');
-  const html = await documentPreview(source, { file, root }, `/api/knowledge-base/files?path=${encodeURIComponent(requested)}`, true);
+  const html = await documentPreview(source, { file, root }, `/api/knowledge-base/files?path=${encodeURIComponent(requested)}`);
   return new Response(html, { headers: { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store' } });
 }
 

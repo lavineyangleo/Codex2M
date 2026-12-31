@@ -49,7 +49,7 @@ export async function GET(_request: Request, context: { params: Promise<{ token:
       delete headers['Content-Disposition'];
       headers['Content-Type'] = 'text/html; charset=utf-8';
       headers['Content-Security-Policy'] = "sandbox allow-same-origin allow-downloads; default-src 'none'; img-src 'self' data: https:; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'";
-      return new Response(await documentPreview(bytes, ticket, url.pathname, false, embedded), { headers });
+      return new Response(await documentPreview(bytes, ticket, url.pathname, embedded), { headers });
     }
     return new Response(html || ext === '.css' ? rewriteArtifactDocument(decodeText(new Uint8Array(bytes).buffer), ticket, html) : new Uint8Array(bytes), { headers });
   } catch { return new Response('无法读取文件', { status: 404 }); }

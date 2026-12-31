@@ -19,7 +19,7 @@ Browse desktop Codex projects and conversations from a phone browser or the Andr
 - **Continue a conversation.** Browse projects, pins, or activity grouped by date. Refresh from the top bar and type `@` to choose a local Skill.
 - **Explore an alternative.** Fork a thread with its context, or create a Git worktree to isolate code changes. A worktree starts at a commit and excludes uncommitted edits.
 - **Review files.** Check multiple image thumbnails before sending. Click a PDF, CSV, Word, or HTML attachment to open the reader. Close it at the top right or download the original.
-- **Organize reading.** Select a local folder in library settings. Each WeChat article stays with its papers. Browse related articles by tag and discuss them on a dedicated AI chat page.
+- **Organize reading.** Select a local folder in library settings. Each WeChat article is stored with its images and tags. Browse related articles by tag and discuss them on a dedicated AI chat page.
 
 ## Run from source
 
@@ -83,20 +83,16 @@ Configure only the features you need before starting the service. AI analysis se
 | --- | --- |
 | Library AI | Set `CODEX2M_AI_BASE_URL`, `CODEX2M_AI_API_KEY`, and `CODEX2M_AI_MODEL`. Chat Completions is the default. For Responses, set `CODEX2M_AI_WIRE_API=responses`. Direct chat needs no executor. Harness mode also requires `EVO_CODE_BIN` pointing to Every Code. |
 | WeChat capture | Optional endpoints: `CODEX2M_WECHAT_ARTICLE_URL`, `CODEX2M_WECHAT_PDF_URL`, `CODEX2M_WECHAT_IMAGE_URL`, and `CODEX2M_WECHAT_API_KEY`. |
-| Papers and citations | DOI retrieval uses the local `doi2full-text` skill and browser environment. Override paths with `CODEX2M_PAPER_PYTHON` and `DOI2FULL_TEXT_SKILL_DIR`. PDF analysis needs PyMuPDF installed for `py -3.12`. Set `CODEX2M_METADATA_URL` and optionally `CODEX2M_METADATA_API_KEY` for a compatible metadata endpoint. |
-| Journal ratings | Set `CODEX2M_JOURNAL_FILE` to an absolute path to your licensed JSON file. Each entry in the top-level `journals` array has a `name` and `ratings` with `field`, `subject`, and `grade`. Without a dataset, no ratings are supplied. |
-| Knowledge graph | Supply a trusted `graph.html` and `assets/vis-network.min.js` under `wiki-graph/` in the state directory. The SHA-384 of the script must match the HTML `integrity` value. |
-| Media tools | Install FFmpeg and ffprobe on PATH or use `CODEXBRIDGE_FFMPEG_PATH` and `CODEXBRIDGE_FFPROBE_PATH`. |
 
 ## Checks and license
 
-[CI](.github/workflows/ci.yml) builds the production modules, runs core session and configuration tests, checks web types, and builds the web app. To run the same test selection:
+[CI](.github/workflows/ci.yml) builds the production modules, runs core session, configuration, and file transfer tests, checks web types, and builds the web app. To run the same test selection:
 
 ```powershell
-npm test -- test/core/bridge_session_service.test.ts test/providers/codex/config.test.ts test/providers/codex/auth_state.test.ts
+npm test -- test/core/bridge_session_service.test.ts test/providers/codex/config.test.ts test/providers/codex/auth_state.test.ts test/platforms/weixin/official/transport.test.ts
 ```
 
-Local Windows checks covered 30 core tests, production web builds, desktop packaging, and Android debug assembly and lint. The packaged server was checked for login, project and thread listings, library indexing, and on-demand PDF, CSV, DOCX, and HTML previews. Remote replies on a physical phone remain unverified. Desktop integration depends on the local Codex version and login state.
+Local Windows checks cover 41 automated tests, web type checking, and a production build. File transfer tests use images, video, and documents in this repository without connecting to WeChat. Cross-network conversations on a real device depend on the desktop Codex version, sign-in state, and network connectivity.
 
 [Repository](https://github.com/lavineyangleo/Codex2M) · [MIT license](LICENSE) · [Third-party notices](THIRD_PARTY_NOTICES.md)
 
